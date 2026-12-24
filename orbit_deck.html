@@ -1,0 +1,2349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitDeck — Space News, Launches & Orbital Tracker</title>
+  <meta name="description" content="Track rocket launches, breaking space news, live orbital stations (ISS, Tiangong, Hubble), active astronauts, deep space missions, meteor showers, space weather, and near-Earth asteroids." />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .surface-card {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+    }
+    .surface-card-hover:hover {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .btn-primary {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      transition: opacity 150ms ease, transform 120ms ease;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-secondary {
+      background-color: var(--secondary);
+      color: var(--secondary-foreground);
+      border: 1px solid var(--border);
+      transition: border-color 150ms ease, opacity 150ms ease;
+    }
+    .btn-secondary:hover { border-color: var(--primary); }
+    .tab-btn {
+      color: var(--muted-foreground);
+      border-bottom: 2px solid transparent;
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+    .tab-btn:hover { color: var(--foreground); }
+    .tab-btn[aria-selected="true"] {
+      color: var(--foreground);
+      border-bottom-color: var(--primary);
+      font-weight: 600;
+    }
+    .chip {
+      border: 1px solid var(--border);
+      background-color: transparent;
+      color: var(--muted-foreground);
+      transition: all 140ms ease;
+    }
+    .chip:hover { color: var(--foreground); border-color: var(--muted-foreground); }
+    .chip.active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .modal-backdrop {
+      background-color: rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(4px);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .panel-enter { animation: fadeIn 180ms ease-out; }
+    canvas { display: block; width: 100%; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Top Sticky Header -->
+  <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="flex items-center justify-between gap-3 py-3">
+        <!-- Brand -->
+        <button id="brandHomeBtn" type="button" class="flex items-center gap-2.5 text-left focus:outline-none group shrink-0">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center border border-[var(--border)] bg-[var(--card)]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-[var(--primary)]">
+              <circle cx="12" cy="12" r="4"></circle>
+              <ellipse cx="12" cy="12" rx="10" ry="4.4" transform="rotate(-28 12 12)"></ellipse>
+              <circle cx="19.8" cy="7.9" r="1.4" fill="currentColor" stroke="none"></circle>
+            </svg>
+          </div>
+          <div>
+            <div class="text-base font-semibold tracking-tight leading-tight">OrbitDeck</div>
+            <div class="text-xs text-[var(--muted-foreground)] leading-tight hidden sm:block">Space Mission &amp; Sky Tracker</div>
+          </div>
+        </button>
+
+        <!-- Center Clock + Sync (Desktop) -->
+        <div class="hidden md:flex items-center gap-3 text-xs border border-[var(--border)] rounded-full px-3.5 py-1.5 bg-[var(--card)]">
+          <span class="text-[var(--muted-foreground)]">UTC</span>
+          <span id="utcClock" class="font-mono tabular-nums font-medium">--:--:--</span>
+          <span class="text-[var(--border)]">|</span>
+          <span id="syncStatusText" class="text-[var(--muted-foreground)]">Snapshot · Dec 24, 2026</span>
+          <button id="liveSyncBtn" type="button" class="ml-1 font-medium text-[var(--link)] hover:underline focus:outline-none">Sync</button>
+        </div>
+
+        <!-- Search + Actions -->
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="hidden sm:flex items-center relative">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute left-3 text-[var(--muted-foreground)] pointer-events-none">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+            </svg>
+            <input id="globalSearch" type="search" placeholder="Search missions, news..." class="w-44 lg:w-60 pl-8 pr-3 py-1.5 text-xs rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+          </div>
+          <button id="mobileSearchToggle" type="button" aria-label="Toggle search" class="sm:hidden p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+            </svg>
+          </button>
+          <button id="watchlistJumpBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium btn-secondary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span class="hidden sm:inline">Watchlist</span>
+            <span id="watchlistCountBadge" class="px-1.5 py-0.5 rounded-full text-xs font-mono tabular-nums bg-[var(--background)] border border-[var(--border)]">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Search Drawer -->
+      <div id="mobileSearchBar" class="hidden sm:hidden pb-2.5">
+        <div class="flex items-center gap-2">
+          <input id="mobileSearchInput" type="search" placeholder="Search launches, news, crew, asteroids..." class="w-full px-3 py-2 text-xs rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+          <button id="mobileSyncBtn" type="button" class="px-3 py-2 text-xs font-medium rounded-lg btn-secondary shrink-0">Sync</button>
+        </div>
+        <div id="mobileClockRow" class="mt-1.5 flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+          <span>UTC <span id="utcClockMobile" class="font-mono tabular-nums text-[var(--foreground)]">--:--:--</span></span>
+          <span id="syncStatusMobile">Dec 24, 2026 Snapshot</span>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav aria-label="Sections" class="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar -mb-px">
+        <button type="button" role="tab" data-tab="overview" aria-selected="true" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">Overview</button>
+        <button type="button" role="tab" data-tab="launches" aria-selected="false" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">Launches</button>
+        <button type="button" role="tab" data-tab="news" aria-selected="false" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">News Wire</button>
+        <button type="button" role="tab" data-tab="orbits" aria-selected="false" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">Orbits &amp; Crew</button>
+        <button type="button" role="tab" data-tab="deepspace" aria-selected="false" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">Deep Space &amp; Skies</button>
+        <button type="button" role="tab" data-tab="weather" aria-selected="false" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">Space Weather &amp; NEOs</button>
+        <button type="button" role="tab" data-tab="watchlist" aria-selected="false" class="tab-btn whitespace-nowrap px-3 py-2.5 text-xs sm:text-sm">Watchlist</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Search Results Banner -->
+    <div id="searchBanner" class="hidden surface-card rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+      <div class="text-xs sm:text-sm">
+        Showing matches for <span id="searchQueryEcho" class="font-semibold"></span> across launches, news, crew, deep space, skies, and asteroids.
+      </div>
+      <button id="clearSearchBtn" type="button" class="text-xs font-medium text-[var(--link)] hover:underline shrink-0">Clear search</button>
+    </div>
+
+    <!-- Search Results Panel -->
+    <section id="searchResultsPanel" class="hidden space-y-4 panel-enter"></section>
+
+    <!-- ===================== TAB 1: OVERVIEW ===================== -->
+    <section id="tab-overview" class="tab-panel space-y-6 panel-enter">
+      <!-- Featured Countdown Hero -->
+      <div class="surface-card rounded-2xl p-5 sm:p-7">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="space-y-3 max-w-2xl">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span id="heroBadge" class="px-2.5 py-0.5 rounded-full font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">Next Orbital / Mission Event</span>
+              <span id="heroAgency" class="text-[var(--muted-foreground)]">ESA · NASA</span>
+              <span class="text-[var(--border)]">•</span>
+              <span id="heroLocation" class="text-[var(--muted-foreground)]">Venus Corridor</span>
+            </div>
+            <h1 id="heroTitle" class="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">Solar Orbiter Venus Gravity Assist</h1>
+            <p id="heroDesc" class="text-sm text-[var(--muted-foreground)] leading-relaxed">ESA and NASA's Solar Orbiter dives past Venus to reshape its orbital inclination for higher-latitude imaging of the Sun's polar regions.</p>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="heroDetailBtn" type="button" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-medium btn-primary">Mission Briefing</button>
+              <button id="heroTrackBtn" type="button" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-medium btn-secondary">Add to Watchlist</button>
+              <div class="flex items-center gap-1 ml-0 sm:ml-2">
+                <button type="button" data-hero-idx="0" class="hero-switch chip active px-2.5 py-1 rounded-md text-xs">Flyby</button>
+                <button type="button" data-hero-idx="1" class="hero-switch chip px-2.5 py-1 rounded-md text-xs">NROL-195</button>
+                <button type="button" data-hero-idx="2" class="hero-switch chip px-2.5 py-1 rounded-md text-xs">Quadrantids</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Countdown Readout -->
+          <div class="shrink-0">
+            <div class="text-xs text-[var(--muted-foreground)] mb-2 lg:text-right" id="heroWindowLabel">Dec 25, 2026 · 00:00 UTC</div>
+            <div id="heroCountdownGrid" class="grid grid-cols-4 gap-2 sm:gap-3 text-center">
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2.5 min-w-[60px] sm:min-w-[70px]">
+                <div id="cdDays" class="text-xl sm:text-2xl font-semibold font-mono tabular-nums">00</div>
+                <div class="text-xs text-[var(--muted-foreground)]">DAYS</div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2.5 min-w-[60px] sm:min-w-[70px]">
+                <div id="cdHours" class="text-xl sm:text-2xl font-semibold font-mono tabular-nums">00</div>
+                <div class="text-xs text-[var(--muted-foreground)]">HRS</div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2.5 min-w-[60px] sm:min-w-[70px]">
+                <div id="cdMins" class="text-xl sm:text-2xl font-semibold font-mono tabular-nums">00</div>
+                <div class="text-xs text-[var(--muted-foreground)]">MIN</div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2.5 min-w-[60px] sm:min-w-[70px]">
+                <div id="cdSecs" class="text-xl sm:text-2xl font-semibold font-mono tabular-nums">00</div>
+                <div class="text-xs text-[var(--muted-foreground)]">SEC</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Metrics Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">Active Satellites</div>
+          <div class="text-2xl font-semibold tabular-nums mt-1">16,954</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1">Starlink: 65.7% share</div>
+        </div>
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">ISS Crew Aboard</div>
+          <div class="text-2xl font-semibold tabular-nums mt-1">7+ <span class="text-xs font-normal text-[var(--muted-foreground)]">Exp. 75</span></div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1">6 parked vehicles</div>
+        </div>
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">Geomagnetic Watch</div>
+          <div class="text-2xl font-semibold tabular-nums mt-1 text-[var(--warning)]">Kp 5.0 · G1</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1">Expected Dec 24 (NOAA)</div>
+        </div>
+        <div class="surface-card rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">Jan 2027 Manifest</div>
+          <div class="text-2xl font-semibold tabular-nums mt-1">13</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1">Scheduled global launches</div>
+        </div>
+      </div>
+
+      <!-- Two-Column Mission Strip: Mini Orbital Map + Satellite Constellation Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="surface-card rounded-2xl p-4 sm:p-5 lg:col-span-2 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold">Live Orbital Ground Track</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Real-time simulated position · ISS (51.6°), Tiangong (41.5°), Hubble (28.5°)</p>
+            </div>
+            <button type="button" data-jump-tab="orbits" class="text-xs font-medium text-[var(--link)] hover:underline">Open full tracker →</button>
+          </div>
+          <div class="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--background)]">
+            <canvas id="miniOrbitCanvas" height="240"></canvas>
+          </div>
+          <div id="miniOrbitTelemetry" class="grid grid-cols-3 gap-2 text-xs"></div>
+        </div>
+
+        <!-- Active Satellite Share Chart (SVG) -->
+        <div class="surface-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+          <div>
+            <h2 class="text-base font-semibold">Orbital Fleet Share</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">16,954 active payloads · Dec 2026</p>
+          </div>
+          <div class="flex items-center justify-center">
+            <svg id="fleetDonutSvg" viewBox="0 0 200 200" class="w-44 h-44"></svg>
+          </div>
+          <div id="fleetLegend" class="space-y-1.5 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- Headlines + Upcoming Launches Preview -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold">Top Space News</h2>
+            <button type="button" data-jump-tab="news" class="text-xs font-medium text-[var(--link)] hover:underline">All news →</button>
+          </div>
+          <div id="overviewNewsList" class="divide-y divide-[var(--border)]"></div>
+        </div>
+
+        <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold">Launch Queue</h2>
+            <button type="button" data-jump-tab="launches" class="text-xs font-medium text-[var(--link)] hover:underline">Full manifest →</button>
+          </div>
+          <div id="overviewLaunchList" class="divide-y divide-[var(--border)]"></div>
+        </div>
+      </div>
+
+      <!-- Quick Highlights: Deep Space + Skywatching + Asteroid -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="surface-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-xs text-[var(--muted-foreground)]">Skywatching Peak</div>
+            <h3 class="text-base font-semibold mt-1">Quadrantids Meteor Shower</h3>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Peaks night of Jan 3–4, 2027 with a sharp zenith window of up to 40–120 meteors/hour, best from northern latitudes.</p>
+          </div>
+          <button type="button" data-jump-tab="deepspace" class="text-xs font-medium text-[var(--link)] hover:underline text-left">Sky calendar &amp; moon phase →</button>
+        </div>
+
+        <div class="surface-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-xs text-[var(--muted-foreground)]">Next Close Asteroid</div>
+            <h3 class="text-base font-semibold mt-1">2021 PF7 · Dec 26, 2026</h3>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1.5 leading-relaxed">Safe flyby at 15.46 Lunar Distances (5.94M km). Followed by 2023 FP1 on Jan 5, 2027 at 10.4 LD.</p>
+          </div>
+          <button type="button" data-jump-tab="weather" class="text-xs font-medium text-[var(--link)] hover:underline text-left">Open NEO radar →</button>
+        </div>
+
+        <div class="surface-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-xs text-[var(--muted-foreground)]">Moon Phase Tonight</div>
+            <div class="flex items-center gap-3 mt-2">
+              <svg id="overviewMoonSvg" viewBox="0 0 64 64" class="w-12 h-12 shrink-0"></svg>
+              <div>
+                <div id="overviewMoonName" class="text-sm font-semibold">Waxing Gibbous</div>
+                <div id="overviewMoonIllum" class="text-xs text-[var(--muted-foreground)] tabular-nums">--% illuminated</div>
+              </div>
+            </div>
+          </div>
+          <button type="button" data-jump-tab="deepspace" class="text-xs font-medium text-[var(--link)] hover:underline text-left">View deep space fleet →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: LAUNCHES ===================== -->
+    <section id="tab-launches" class="tab-panel hidden space-y-5 panel-enter">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Global Launch Manifest</h1>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">Live countdowns, pad locations, target orbits, and recent historic flights.</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" data-launch-scope="all" class="launch-scope chip active px-3 py-1.5 rounded-lg">All</button>
+          <button type="button" data-launch-scope="upcoming" class="launch-scope chip px-3 py-1.5 rounded-lg">Upcoming</button>
+          <button type="button" data-launch-scope="recent" class="launch-scope chip px-3 py-1.5 rounded-lg">Recent</button>
+        </div>
+      </div>
+
+      <!-- Provider Filter Strip -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="providerFilters"></div>
+
+      <!-- Launch Cards Grid -->
+      <div id="launchGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ===================== TAB 3: NEWS WIRE ===================== -->
+    <section id="tab-news" class="tab-panel hidden space-y-5 panel-enter">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Space News Wire</h1>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">Curated developments in launch, Artemis, stations, policy, and orbital infrastructure.</p>
+        </div>
+        <div id="newsCountLabel" class="text-xs text-[var(--muted-foreground)] tabular-nums"></div>
+      </div>
+
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="newsCategoryFilters"></div>
+
+      <div id="newsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ===================== TAB 4: ORBITS & CREW ===================== -->
+    <section id="tab-orbits" class="tab-panel hidden space-y-6 panel-enter">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Orbital Tracker &amp; Humans in Space</h1>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">Interactive ground track map with live day/night solar terminator and active station rosters.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" data-sat-toggle="iss" class="sat-toggle chip active px-3 py-1.5 rounded-lg">ISS</button>
+          <button type="button" data-sat-toggle="tiangong" class="sat-toggle chip active px-3 py-1.5 rounded-lg">Tiangong</button>
+          <button type="button" data-sat-toggle="hubble" class="sat-toggle chip active px-3 py-1.5 rounded-lg">Hubble</button>
+          <button type="button" data-map-opt="terminator" class="map-opt chip active px-3 py-1.5 rounded-lg">Terminator</button>
+          <button type="button" data-map-opt="stations" class="map-opt chip active px-3 py-1.5 rounded-lg">Ground Stations</button>
+        </div>
+      </div>
+
+      <!-- Large Map Card -->
+      <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--background)]">
+          <canvas id="mainOrbitCanvas" height="390"></canvas>
+        </div>
+        <div id="mainOrbitTelemetry" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+          <span>Click a spacecraft card below to inspect orbital parameters. Map uses real-time UTC propagation anchored to station inclination and period.</span>
+          <span id="subsolarReadout" class="font-mono tabular-nums">Subsolar: --</span>
+        </div>
+      </div>
+
+      <!-- Active Stations & Crew Rosters -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- ISS -->
+        <div class="surface-card rounded-2xl p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-semibold">International Space Station (ISS)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Expedition 75 · Continuous occupancy: 26+ years · Alt ~418 km</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--success)] border border-[var(--border)] shrink-0">Active</span>
+          </div>
+          <div id="issCrewList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          <div class="pt-2 border-t border-[var(--border)]">
+            <div class="text-xs font-medium mb-2">Visiting Vehicles (6 docked · Dec 21, 2026)</div>
+            <div class="flex flex-wrap gap-2 text-xs text-[var(--muted-foreground)]">
+              <span class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)]">SpaceX Crew-13 Dragon (relocated Dec 21)</span>
+              <span class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)]">Northrop Grumman Cygnus XL</span>
+              <span class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)]">Soyuz MS (active rotation)</span>
+              <span class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)]">Progress / Cargo Vehicles</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tiangong -->
+        <div class="surface-card rounded-2xl p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-semibold">Tiangong Space Station</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Shenzhou-24 Rotation · 5 yrs, 3 mo in orbit · Alt ~389 km</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--success)] border border-[var(--border)] shrink-0">Active</span>
+          </div>
+          <div id="tiangongCrewList" class="space-y-2.5"></div>
+          <div class="pt-2 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">
+            <strong class="text-[var(--foreground)]">Recent Milestone:</strong> On Nov 25, 2026, Shenzhou-24 delivered China's first international station visitor, Pakistani astronaut Muhammad Zeeshan Ali (SUPARCO), for a one-week joint mission before returning aboard Shenzhou-23 on Nov 29.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 5: DEEP SPACE & SKIES ===================== -->
+    <section id="tab-deepspace" class="tab-panel hidden space-y-6 panel-enter">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Deep Space Fleet &amp; Skywatching</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-0.5">Active interplanetary missions, flagship observatories, meteor showers, eclipses, and live lunar phase.</p>
+      </div>
+
+      <!-- Deep Space Fleet -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold">Active Deep Space Missions</h2>
+          <span class="text-xs text-[var(--muted-foreground)]">Distances approximate for Dec 2026</span>
+        </div>
+        <div id="deepSpaceGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- Skywatching & Moon Phase -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Live Moon Phase Calculator -->
+        <div class="surface-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-semibold">Live Lunar Phase</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Calculated from current UTC synodic cycle</p>
+          </div>
+          <div class="flex items-center gap-4">
+            <svg id="detailMoonSvg" viewBox="0 0 96 96" class="w-24 h-24 shrink-0"></svg>
+            <div class="space-y-1">
+              <div id="detailMoonName" class="text-lg font-semibold">--</div>
+              <div id="detailMoonIllum" class="text-sm text-[var(--muted-foreground)] tabular-nums">--% illuminated</div>
+              <div id="detailMoonAge" class="text-xs text-[var(--muted-foreground)] tabular-nums">Age: -- days</div>
+            </div>
+          </div>
+          <div id="nextMoonEvents" class="pt-3 border-t border-[var(--border)] grid grid-cols-2 gap-2 text-xs"></div>
+        </div>
+
+        <!-- Skywatching Events Calendar -->
+        <div class="surface-card rounded-2xl p-5 lg:col-span-2 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold">Astronomical Events Calendar (Late 2026 – 2027)</h2>
+            <span class="text-xs text-[var(--muted-foreground)]">Save events to Watchlist</span>
+          </div>
+          <div id="skyEventsList" class="divide-y divide-[var(--border)]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 6: SPACE WEATHER & NEOs ===================== -->
+    <section id="tab-weather" class="tab-panel hidden space-y-6 panel-enter">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Space Weather &amp; Asteroid Watch</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-0.5">NOAA SWPC geomagnetic forecast and JPL/CNEOS near-Earth object close approaches.</p>
+      </div>
+
+      <!-- NOAA SWPC Scales + Kp Chart -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="surface-card rounded-2xl p-5 lg:col-span-2 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold">NOAA Planetary K-Index Forecast (3-Hour)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Dec 23 – Dec 25, 2026 · Isolated G1 (Kp 5) watch from coronal hole high-speed stream</p>
+            </div>
+            <a href="https://www.spaceweather.gov/" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-[var(--link)] hover:underline">NOAA SWPC ↗</a>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <svg id="kpChartSvg" viewBox="0 0 680 230" class="w-full min-w-[480px] h-auto"></svg>
+          </div>
+          <div id="kpHoverReadout" class="text-xs text-[var(--muted-foreground)] flex items-center justify-between border-t border-[var(--border)] pt-2.5">
+            <span>Hover or tap a bar for exact storm level &amp; aurora latitude threshold.</span>
+            <span class="font-mono tabular-nums">Max Forecast: Kp 5.0 (G1)</span>
+          </div>
+        </div>
+
+        <!-- NOAA Alert Scales -->
+        <div class="surface-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-semibold">Current Alert Scales</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">NOAA / NWS SWPC · Dec 23–24, 2026</p>
+          </div>
+          <div class="space-y-3">
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Geomagnetic (G-Scale)</span>
+                <span class="text-xs font-mono font-semibold text-[var(--warning)]">G1 WATCH</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">Minor storming expected Dec 24 (Kp 5). Possible aurora at northern US / Scotland / Scandinavia latitudes.</p>
+            </div>
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Solar Radiation (S-Scale)</span>
+                <span class="text-xs font-mono font-semibold text-[var(--success)]">NONE</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">GOES-18 flux below S1 threshold. No major active region radiation storms forecast.</p>
+            </div>
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Radio Blackouts (R-Scale)</span>
+                <span class="text-xs font-mono font-semibold text-[var(--success)]">NONE</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1">No R1+ flare blackouts observed in past 24h or forecast in next 72h.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Near-Earth Asteroid Radar & Table -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="surface-card rounded-2xl p-5 space-y-3">
+          <div>
+            <h2 class="text-base font-semibold">NEO Distance Radar</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Lunar Distance (LD) scale · 1 LD = 384,400 km</p>
+          </div>
+          <div class="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--background)]">
+            <canvas id="neoRadarCanvas" height="270"></canvas>
+          </div>
+          <div id="neoRadarCaption" class="text-xs text-[var(--muted-foreground)]">Select an object in the table to highlight its miss distance.</div>
+        </div>
+
+        <div class="surface-card rounded-2xl p-5 lg:col-span-2 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-semibold">Notable Close Approaches</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Tracked via NASA CNEOS &amp; ESA NEOCC (no imminent impact hazard)</p>
+            </div>
+            <a href="https://cneos.jpl.nasa.gov/ca/" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-[var(--link)] hover:underline">JPL CNEOS ↗</a>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[520px]">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+                  <th class="py-2.5 pr-3 font-medium">Designation</th>
+                  <th class="py-2.5 pr-3 font-medium">Close Approach (UTC)</th>
+                  <th class="py-2.5 pr-3 font-medium">Miss Distance</th>
+                  <th class="py-2.5 pr-3 font-medium">Status</th>
+                  <th class="py-2.5 text-right font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody id="neoTableBody" class="divide-y divide-[var(--border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 7: WATCHLIST ===================== -->
+    <section id="tab-watchlist" class="tab-panel hidden space-y-6 panel-enter">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Personal Watchlist</h1>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">Saved launches, bookmarked stories, sky events, and custom countdowns stored locally in your browser.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="exportWatchlistBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium btn-secondary">Copy Schedule</button>
+          <button id="clearWatchlistBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium btn-secondary">Clear All</button>
+        </div>
+      </div>
+
+      <!-- Add Custom Countdown Form -->
+      <form id="customEventForm" class="surface-card rounded-2xl p-5 space-y-4">
+        <div class="text-sm font-semibold">Add Custom Space Event / Countdown</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <input id="customTitle" type="text" required placeholder="e.g., Artemis III Wet Dress Rehearsal" class="px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+          <input id="customDate" type="datetime-local" required class="px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          <select id="customCategory" class="px-3 py-2 text-xs rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+            <option value="Launch">Launch</option>
+            <option value="Mission Event">Mission Event</option>
+            <option value="Skywatching">Skywatching</option>
+            <option value="Pass / Observation">Pass / Observation</option>
+          </select>
+          <button type="submit" class="px-4 py-2 rounded-lg text-xs font-medium btn-primary">Save Event</button>
+        </div>
+      </form>
+
+      <div id="watchlistContainer" class="space-y-4"></div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-[var(--border)] mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div>OrbitDeck · Space snapshot verified Dec 23–24, 2026 from NASA, ESA, NOAA SWPC, Spaceflight Now, Space.com, SpaceNexus &amp; JPL CNEOS.</div>
+      <div>Orbital positions, moon phase &amp; countdowns computed live in your browser.</div>
+    </div>
+  </footer>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="surface-card rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-5 sm:p-6 space-y-4">
+      <div class="flex items-start justify-between gap-4">
+        <div class="space-y-1">
+          <div id="modalMeta" class="text-xs text-[var(--muted-foreground)]"></div>
+          <h2 id="modalTitle" class="text-xl font-semibold leading-snug"></h2>
+        </div>
+        <button id="closeModalBtn" type="button" aria-label="Close modal" class="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div id="modalBody" class="space-y-4 text-sm"></div>
+      <div id="modalFooter" class="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium bg-[var(--foreground)] text-[var(--background)] shadow-lg"></div>
+
+  <script>
+    (() => {
+      // ---------- Verified Space Snapshot Data (Dec 23–24, 2026) ----------
+      const LAUNCHES = [
+        {
+          id: "launch-starlink-15-21",
+          name: "Starlink Group 15-21",
+          provider: "SpaceX",
+          vehicle: "Falcon 9 Block 5",
+          pad: "Vandenberg SFB, CA (SLC-4E)",
+          orbit: "LEO · Polar/Mid-Incl.",
+          netIso: "2026-12-23T22:49:00Z",
+          dateLabel: "Dec 23, 2026 · 22:49 UTC",
+          status: "Launched / Window Passed",
+          scope: "recent",
+          summary: "SpaceX Falcon 9 mission deploying Starlink V2 Mini satellites to expand global broadband coverage across North Pacific orbital planes.",
+          details: "Part of SpaceX's rapid late-December launch cadence pushing Starlink past 65.7% of all 16,954 active orbital satellites.",
+          url: "https://next2space.com/",
+          milestones: ["T-00:00 Liftoff SLC-4E", "T+02:25 MECO & Stage Separation", "T+08:30 Drone ship recovery attempt", "T+62:00 Payload deployment"]
+        },
+        {
+          id: "launch-ariane6-metop",
+          name: "VA272 · MetOp-SG B1",
+          provider: "Arianespace",
+          vehicle: "Ariane 62",
+          pad: "ELA-4, Guiana Space Centre, Kourou",
+          orbit: "SSO (Polar Weather)",
+          netIso: "2026-12-23T00:36:00Z",
+          dateLabel: "Dec 23, 2026 · 00:36 UTC",
+          status: "Rescheduled Window",
+          scope: "recent",
+          summary: "Europe's next-generation meteorological and climate monitoring satellite developed by ESA and EUMETSAT aboard an Ariane 62.",
+          details: "Previously scrubbed Dec 18 due to ground systems and shifted by unfavorable Kourou weather to Dec 23 UTC. Carries microwave imaging and scatterometer instruments for polar weather forecasting.",
+          url: "https://www.esa.int/articles/about-us/directorates/earth-observation-programmes/meteorological-missions/metop-second-generation/watch-live-metop-sg-b1-launch-on-ariane-6",
+          milestones: ["Dual P120C solid boosters ignition", "Fairing separation at T+03:35", "Vinci upper stage orbit insertion", "SSO spacecraft release"]
+        },
+        {
+          id: "launch-starship-16",
+          name: "Starship Flight 16 (Double Catch)",
+          provider: "SpaceX",
+          vehicle: "Starship (Ship 43 / Booster 23)",
+          pad: "Pad 2, Starbase, Texas",
+          orbit: "Orbital / Return-to-Pad",
+          netIso: "2026-12-21T18:00:00Z",
+          dateLabel: "Dec 21–22, 2026 · Completed",
+          status: "Historic Success",
+          scope: "recent",
+          summary: "First-ever full recovery of both stages of an orbital rocket. SpaceX caught both the V3 Super Heavy Booster 23 and Ship 43 at Starbase.",
+          details: "Fifth Starship test flight of 2026 and the milestone SpaceX calls the 'Holy Grail of rocketry.' Neither stage has reflown yet; Florida operations are preparing at KSC's new Gigabay for Flight 17.",
+          url: "https://spaceflightnow.com/2026/12/22/double-catch-historic-milestone-for-spacexs-revolutionary-starship-launcher/",
+          milestones: ["Booster 23 caught at Pad 2 tower", "Ship 43 completed reentry over northern Mexico", "Ship 43 caught by tower arms Dec 22", "Next step: Inspection & first full reuse"]
+        },
+        {
+          id: "launch-nrol-195",
+          name: "NROL-195",
+          provider: "SpaceX",
+          vehicle: "Orbital Launch Vehicle",
+          pad: "US Launch Site",
+          orbit: "Classified / Defense",
+          netIso: "2027-01-03T08:50:00Z",
+          dateLabel: "Jan 3, 2027 · 08:50 UTC",
+          status: "Scheduled",
+          scope: "upcoming",
+          summary: "Opening major national security mission of 2027 for the U.S. National Reconnaissance Office, first exact-timed launch on the January 2027 manifest.",
+          details: "One of 13 worldwide launches currently manifested for January 2027. Payload parameters remain classified.",
+          url: "https://spacenexus.us/launches/worldwide/2027-01",
+          milestones: ["T-00:00 Liftoff (Jan 3, 2027)", "Fairing deployment", "Public webcast cutoff after stage separation"]
+        },
+        {
+          id: "launch-blue-ring-1",
+          name: "Blue Ring-1",
+          provider: "Blue Origin",
+          vehicle: "New Glenn",
+          pad: "LC-36, Cape Canaveral SFS, FL",
+          orbit: "Multi-Orbit / Transfer",
+          netIso: "2027-01-12T15:00:00Z",
+          dateLabel: "NET January 2027",
+          status: "NET Jan 2027",
+          scope: "upcoming",
+          summary: "First operational flight of Blue Origin's multi-orbit logistics spacecraft Blue Ring aboard the heavy-lift New Glenn rocket.",
+          details: "Follows Amazon's record-breaking order of 120 New Glenn rockets from Blue Origin. Blue Ring supports payload hosting, refueling, and orbital transport.",
+          url: "https://starport.im/launches/blue-origin",
+          milestones: ["BE-4 ignition on LC-36", "GS1 recovery attempt on Jacklyn landing ship", "Blue Ring deployment & solar array deploy"]
+        },
+        {
+          id: "launch-amazon-leo-lf05",
+          name: "Amazon Leo (LF-05)",
+          provider: "SpaceX",
+          vehicle: "Falcon 9 Block 5",
+          pad: "Cape Canaveral SFS, FL",
+          orbit: "LEO (Constellation)",
+          netIso: "2027-01-15T14:00:00Z",
+          dateLabel: "NET January 2027",
+          status: "NET Jan 2027",
+          scope: "upcoming",
+          summary: "Next Falcon 9 deployment for Amazon's Leo broadband constellation, following Falcon 9 placing 24 Amazon Leo satellites into orbit on Dec 19.",
+          details: "Part of Amazon's multi-provider launch campaign after Vulcan manifest adjustments.",
+          url: "https://www.spacelaunchschedule.com/category/fl/",
+          milestones: ["Booster stage recovery", "Dispenser release of Leo satellites", "Orbital plane raising"]
+        },
+        {
+          id: "launch-sda-t2-f",
+          name: "SDA Tranche 2 Transport Layer F",
+          provider: "SpaceX",
+          vehicle: "Falcon 9 Block 5",
+          pad: "Vandenberg SFB, CA",
+          orbit: "Polar LEO (Defense)",
+          netIso: "2027-01-18T12:00:00Z",
+          dateLabel: "NET January 2027",
+          status: "NET Jan 2027",
+          scope: "upcoming",
+          summary: "Proliferated Warfighter Space Architecture optical-mesh communications batch launched for the U.S. Space Development Agency.",
+          details: "Expands the resilient low-Earth orbit data transport plane following Tranche 1 Transport Layer launches in 2026.",
+          url: "https://www.spacelaunchschedule.com/category/vandenberg-sfb/",
+          milestones: ["Polar southerly corridor launch", "Optical crosslink satellite separation", "West Coast landing"]
+        },
+        {
+          id: "launch-isro-aayulsat",
+          name: "AayulSAT-1A & Rideshare",
+          provider: "ISRO",
+          vehicle: "SSLV",
+          pad: "Satish Dhawan Space Centre, India",
+          orbit: "LEO",
+          netIso: "2027-01-22T06:00:00Z",
+          dateLabel: "NET January 2027",
+          status: "NET Jan 2027",
+          scope: "upcoming",
+          summary: "Small Satellite Launch Vehicle mission carrying AayulSAT-1A and commercial secondary payloads for India's growing private orbital ecosystem.",
+          details: "Showcases rapid-turnaround small-lift deployment on ISRO's three-stage solid + VTM liquid upper stage.",
+          url: "https://www.spacelaunchschedule.com/2027-launch-schedule/",
+          milestones: ["Solid stages 1–3 burn", "Velocity Trimming Module circularization", "Multi-payload deployment"]
+        },
+        {
+          id: "launch-starliner-uncrewed",
+          name: "CST-100 Starliner Engineering Flight",
+          provider: "Boeing / ULA",
+          vehicle: "Atlas V / Starliner",
+          pad: "SLC-41, Cape Canaveral SFS, FL",
+          orbit: "LEO (Engineering Test)",
+          netIso: "2027-01-25T16:30:00Z",
+          dateLabel: "NET January 2027",
+          status: "NET Jan 2027",
+          scope: "upcoming",
+          summary: "Uncrewed NASA and Boeing engineering mission validating updated Starliner propulsion and service module systems before future crew flights.",
+          details: "Key certification milestone for dual-provider Commercial Crew access to low Earth orbit.",
+          url: "https://www.nasa.gov/2026-news-releases/",
+          milestones: ["Atlas V ascent & Centaur insertion", "In-orbit thruster & thermal validation", "Automated reentry & landing"]
+        },
+        {
+          id: "launch-starship-fl",
+          name: "Starship Florida Debut (Flight 17)",
+          provider: "SpaceX",
+          vehicle: "Starship / Super Heavy",
+          pad: "LC-39A, Kennedy Space Center, FL",
+          orbit: "LEO",
+          netIso: "2027-02-15T17:00:00Z",
+          dateLabel: "Early 2027 (Est.)",
+          status: "Hardware in Gigabay",
+          scope: "upcoming",
+          summary: "Historic first Starship launch from Florida's Space Coast. The Super Heavy booster arrived at KSC's new Gigabay facility in mid-December 2026.",
+          details: "Marks expansion from Starbase Texas to dual-coast Starship launch operations supporting Artemis HLS and Starlink V3.",
+          url: "https://www.space.com/space-exploration/launches-spacecraft/whats-next-for-starship-spacex-rocket-is-headed-to-the-historic-space-coast",
+          milestones: ["Booster roll to KSC LC-39A", "Cryo proof & static fire", "First Space Coast Starship liftoff"]
+        },
+        {
+          id: "launch-crew-14",
+          name: "SpaceX Crew-14",
+          provider: "NASA / SpaceX",
+          vehicle: "Falcon 9 / Crew Dragon",
+          pad: "Kennedy Space Center, FL",
+          orbit: "LEO · ISS Exp. 75/76",
+          netIso: "2027-03-01T14:00:00Z",
+          dateLabel: "NET Mar 1, 2027",
+          status: "Scheduled",
+          scope: "upcoming",
+          summary: "Next rotational astronaut crew mission to the International Space Station, relieving Expedition 75 / Crew-13 aboard the orbiting lab.",
+          details: "Follows Crew-13's fast-track launch in October 2026, which reached the ISS in under eight hours.",
+          url: "https://en.wikipedia.org/wiki/SpaceX_Crew-14",
+          milestones: ["Crew walkout & Falcon 9 launch", "Fast-track ISS docking", "Handover with Crew-13"]
+        },
+        {
+          id: "launch-artemis-iii",
+          name: "Artemis III",
+          provider: "NASA",
+          vehicle: "SLS Block 1 / Orion",
+          pad: "LC-39B, Kennedy Space Center, FL",
+          orbit: "Lunar South Pole",
+          netIso: "2027-07-01T12:00:00Z",
+          dateLabel: "2027 · Rollout Preps",
+          status: "VAB High Bay 3",
+          scope: "upcoming",
+          summary: "NASA's crewed return to lunar orbit and surface architecture milestone. SLS access platforms retracted Dec 23 for Pad 39B tanking test.",
+          details: "Engineers continue Orion backshell work at the Neil A. Armstrong Operations and Checkout Building while SLS prepares for wet countdown to T-30 seconds.",
+          url: "https://www.nasa.gov/blogs/missions/2026/12/23/nasa-advances-artemis-iii-rocket-test-preparations-spacecraft-build/",
+          milestones: ["Pad 39B short-stack rollout & tanking test", "SLS / Orion final integration", "Trans-lunar injection"]
+        }
+      ];
+
+      const NEWS = [
+        {
+          id: "news-starship-fl",
+          title: "What's next for Starship? Giant rocket heads to Florida's Space Coast",
+          category: "Starship",
+          source: "Space.com",
+          date: "Dec 23, 2026",
+          readTime: "3 min",
+          url: "https://www.space.com/space-exploration/launches-spacecraft/whats-next-for-starship-spacex-rocket-is-headed-to-the-historic-space-coast",
+          excerpt: "Fresh off Flight 16's historic double catch in Texas, SpaceX transported its first Florida-bound Super Heavy booster into the new Gigabay at Kennedy Space Center.",
+          takeaways: [
+            "First Super Heavy booster arrived at KSC ahead of Starship's early 2027 Florida debut.",
+            "Double catch at Starbase Pad 2 proved full recovery; rapid reuse tests remain next.",
+            "Dual-coast capability unlocks higher cadence for Starlink and NASA Artemis HLS."
+          ]
+        },
+        {
+          id: "news-artemis-iii",
+          title: "NASA Retracts SLS Platforms Ahead of Artemis III Pad 39B Tanking Test",
+          category: "Artemis",
+          source: "NASA Missions Blog",
+          date: "Dec 23, 2026",
+          readTime: "3 min",
+          url: "https://www.nasa.gov/blogs/missions/2026/12/23/nasa-advances-artemis-iii-rocket-test-preparations-spacecraft-build/",
+          excerpt: "Teams in VAB High Bay 3 cleared platforms around the Artemis III SLS core stage and twin boosters as preparations accelerate for a cryogenic tanking test to T-30 seconds.",
+          takeaways: [
+            "SLS core stage & solid rocket boosters set to roll to Pad 39B for short-stack testing.",
+            "Orion spacecraft technicians completed installation of backshell panels inside O&C High Bay.",
+            "Launch targeted for 2027 pending hardware integration and lunar lander milestones."
+          ]
+        },
+        {
+          id: "news-double-catch",
+          title: "SpaceX Achieves First Full Orbital Rocket Double Catch on Flight 16",
+          category: "Starship",
+          source: "Spaceflight Now",
+          date: "Dec 22, 2026",
+          readTime: "5 min",
+          url: "https://spaceflightnow.com/2026/12/22/double-catch-historic-milestone-for-spacexs-revolutionary-starship-launcher/",
+          excerpt: "Both Booster 23 and Ship 43 returned from Flight 16 to be caught directly by the launch tower arms at Starbase Pad 2—marking the first time both halves of an orbital launch system came back intact.",
+          takeaways: [
+            "Flight 16 was SpaceX's fifth Starship test flight of 2026.",
+            "Full recovery achieved for the first time; first full refly of a caught ship + booster still ahead.",
+            "Analysts emphasize separating successful one-off recovery from repeatable turnaround cost."
+          ]
+        },
+        {
+          id: "news-iss-dragon",
+          title: "Crew-13 Relocates Dragon Spacecraft to Open Docking Port on ISS",
+          category: "Human Spaceflight",
+          source: "NASA Space Station Blog",
+          date: "Dec 21, 2026",
+          readTime: "2 min",
+          url: "https://www.nasa.gov/blogs/spacestation/2026/12/21/crew-redocks-dragon-spacecraft-to-different-station-port/",
+          excerpt: "Astronauts Jessica Watkins, Luke Delaney, Joshua Kutryk, and Sergey Teteryatnikov briefly undocked their Crew-13 Dragon to reposition it among six visiting vehicles parked at the station.",
+          takeaways: [
+            "Relocation keeps docking ports aligned for upcoming 2027 cargo and crew rotations.",
+            "Six vehicles currently attached, including Northrop Grumman's Cygnus XL.",
+            "Expedition 75 continues microgravity health and technology demonstrations."
+          ]
+        },
+        {
+          id: "news-esa-crew",
+          title: "ESA Plans Three Independent Crew Capsule Study Contracts",
+          category: "Policy",
+          source: "KeepTrack Space Brief",
+          date: "Dec 21, 2026",
+          readTime: "3 min",
+          url: "https://keeptrack.space/space-brief/space-brief-2026-12-21",
+          excerpt: "Europe moves to expand sovereign human spaceflight options with plans for three parallel crew capsule studies while Ariane 6 pushes ahead with MetOp-SG B1.",
+          takeaways: [
+            "Signals European momentum toward independent astronaut transport after LEO station transition.",
+            "Complements ESA's cargo return vehicle initiatives already underway."
+          ]
+        },
+        {
+          id: "news-sat-record",
+          title: "Active Satellites Reach 16,954 Worldwide as Starlink Holds 65.7% Share",
+          category: "Industry",
+          source: "MLQ.ai Aerospace",
+          date: "Dec 19, 2026",
+          readTime: "2 min",
+          url: "https://mlq.ai/launches/blue-origin/",
+          excerpt: "New orbital census data shows active spacecraft hitting an all-time high of 16,954, driven by Starlink V2 Mini launches, Amazon Leo deployments, and direct-to-cell filings.",
+          takeaways: [
+            "FCC simultaneously proposed satellite-to-phone service across six additional wireless bands.",
+            "SpaceX also launched 24 Amazon Leo satellites on Dec 19 following Vulcan manifest shifts."
+          ]
+        },
+        {
+          id: "news-rocketlab-iridium",
+          title: "Rocket Lab Completes Iridium Acquisition",
+          category: "Industry",
+          source: "KeepTrack Space Brief",
+          date: "Dec 18, 2026",
+          readTime: "3 min",
+          url: "https://keeptrack.space/space-brief/space-brief-2026-12-18",
+          excerpt: "Major space-sector consolidation closes as Rocket Lab brings Iridium's global L-band satellite network under its vertical launch, spacecraft, and constellation umbrella.",
+          takeaways: [
+            "Combines Electron/Neutron launch & spacecraft manufacturing with global direct satellite connectivity.",
+            "Positions Rocket Lab alongside SpaceX and Blue Origin/Amazon as end-to-end orbital operators."
+          ]
+        },
+        {
+          id: "news-amazon-newglenn",
+          title: "Amazon Signs Record 120 New Glenn Rocket Order with Blue Origin",
+          category: "Industry",
+          source: "Spaceflight Now",
+          date: "Dec 2026",
+          readTime: "4 min",
+          url: "https://spaceflightnow.com/launch-schedule/",
+          excerpt: "A monumental commercial heavy-lift procurement secures launch capacity for Amazon's expanding Leo broadband constellation through the late decade.",
+          takeaways: [
+            "Largest single commercial launch block order in heavy-lift rocket history.",
+            "Blue Ring-1 remains next up on New Glenn from Cape Canaveral LC-36 in early 2027."
+          ]
+        },
+        {
+          id: "news-2027-sky",
+          title: "Best Stargazing of 2027: Quadrantids, Conjunctions & Total Eclipse",
+          category: "Science",
+          source: "EarthSky",
+          date: "Dec 23, 2026",
+          readTime: "4 min",
+          url: "https://earthsky.org/tonight/best-stargazing-of-2027-top-events/",
+          excerpt: "Astronomers highlight 2027's standout skywatching slate—opening with the sharp Quadrantids meteor peak on Jan 3–4 and culminating in the second-longest solar eclipse of the 21st century.",
+          takeaways: [
+            "Quadrantids active Dec 28, 2026 – Jan 12, 2027 with peak pre-dawn Jan 4.",
+            "2027 features major planetary oppositions and the marquee total solar eclipse."
+          ]
+        },
+        {
+          id: "news-shenzhou-joint",
+          title: "Chinese & Pakistani Astronauts Reflect on Historic Joint Tiangong Flight",
+          category: "Human Spaceflight",
+          source: "People's Daily / Universe Today",
+          date: "Dec 24, 2026",
+          readTime: "3 min",
+          url: "https://en.people.cn/n3/2026/1224/c90000-20532407.html",
+          excerpt: "Following the safe return of Shenzhou-23 with Pakistan's first astronaut Muhammad Zeeshan Ali, crews shared reflections on China's first international crewed mission to Tiangong.",
+          takeaways: [
+            "Demonstrates expanding space diplomacy under CMSA–SUPARCO agreements.",
+            "Shenzhou-24 continues science-support operations aboard Tiangong."
+          ]
+        }
+      ];
+
+      const HERO_EVENTS = [
+        {
+          id: "hero-solar-orbiter",
+          badge: "Deep Space Flyby",
+          agency: "ESA · NASA",
+          location: "Venus Corridor",
+          title: "Solar Orbiter Venus Gravity Assist",
+          desc: "ESA and NASA's Solar Orbiter dives past Venus on Dec 24, 2026 (4:00 PM PST / Dec 25, 00:00 UTC) to tilt its orbit for unprecedented views of the Sun's poles.",
+          targetIso: "2026-12-25T00:00:00Z",
+          windowLabel: "Dec 25, 2026 · 00:00 UTC (Dec 24 · 4:00 PM PST)",
+          url: "https://www.spacelaunchschedule.com/space-events/",
+          category: "Mission Event",
+          details: "Each Venus flyby increases Solar Orbiter's orbital inclination relative to the solar equator, enabling direct imaging of polar magnetic fields that drive the 11-year solar cycle."
+        },
+        {
+          id: "launch-nrol-195",
+          badge: "Next Exact Launch",
+          agency: "NRO · Orbital",
+          location: "United States",
+          title: "NROL-195 Launch",
+          desc: "First precisely timed rocket launch on the global January 2027 manifest, lifting a classified payload for the U.S. National Reconnaissance Office.",
+          targetIso: "2027-01-03T08:50:00Z",
+          windowLabel: "Jan 3, 2027 · 08:50 UTC",
+          url: "https://spacenexus.us/launches/worldwide/2027-01",
+          category: "Launch",
+          details: "Leading a packed slate of 13 worldwide launches scheduled for January 2027 including Blue Ring-1, Amazon Leo LF-05, and Boeing's uncrewed Starliner flight."
+        },
+        {
+          id: "sky-quadrantids",
+          badge: "Meteor Shower Peak",
+          agency: "IMO / AMS",
+          location: "Northern Hemisphere Sky",
+          title: "Quadrantids Meteor Peak",
+          desc: "2027's opening major meteor shower hits its brief, intense peak with 40–120 blue-tinted meteors per hour under favorable winter skies.",
+          targetIso: "2027-01-04T06:00:00Z",
+          windowLabel: "Night of Jan 3–4, 2027",
+          url: "https://www.amsmeteors.org/calendar/",
+          category: "Skywatching",
+          details: "Originated from asteroid 2003 EH1 (likely an extinct comet). The sharp peak lasts only ~6 hours, rewarding early morning viewing."
+        }
+      ];
+
+      const ISS_CREW = [
+        { name: "Jessica Watkins", agency: "NASA", role: "Crew-13 Commander", note: "2nd spaceflight · Launched Oct 1, 2026" },
+        { name: "Luke Delaney", agency: "NASA", role: "Crew-13 Pilot", note: "1st spaceflight · Exp. 75 Flight Eng." },
+        { name: "Joshua Kutryk", agency: "CSA", role: "Mission Specialist", note: "1st spaceflight · Canada" },
+        { name: "Sergey Teteryatnikov", agency: "Roscosmos", role: "Mission Specialist", note: "1st spaceflight · Crew-13" },
+        { name: "Anil Menon", agency: "NASA", role: "Soyuz Crew · Flight Eng.", note: "8-month ISS expedition" },
+        { name: "Pyotr Dubrov", agency: "Roscosmos", role: "Soyuz Commander", note: "Long-duration Expedition 75" },
+        { name: "Anna Kikina", agency: "Roscosmos", role: "Flight Engineer", note: "Long-duration Expedition 75" }
+      ];
+
+      const TIANGONG_CREW = [
+        { name: "Shenzhou-24 Long-Duration Crew", agency: "CMSA", role: "Science-Support Operations", note: "Following Nov 25–29 in-orbit handover; Tang Hongbo & Wu Yi completed extended rotation duties alongside incoming crew." },
+        { name: "Muhammad Zeeshan Ali (Returned)", agency: "SUPARCO", role: "First Pakistani Astronaut", note: "Flew Nov 25 on Shenzhou-24; returned safely Nov 29 on Shenzhou-23 after historic 1-week joint flight." }
+      ];
+
+      const DEEP_SPACE = [
+        {
+          id: "ds-solar-orbiter",
+          name: "Solar Orbiter",
+          agency: "ESA / NASA",
+          status: "Flyby Dec 24",
+          distance: "0.72 AU (Venus)",
+          metric: "Venus Gravity Assist",
+          summary: "Tilting orbital inclination via Venus flyby to observe the Sun's unexplored polar regions.",
+          url: "https://www.spacelaunchschedule.com/space-events/"
+        },
+        {
+          id: "ds-jwst",
+          name: "James Webb (JWST)",
+          agency: "NASA / ESA / CSA",
+          status: "Observing",
+          distance: "1.5M km (Sun–Earth L2)",
+          metric: "Exoplanets & Early Galaxies",
+          summary: "Delivering infrared spectroscopy including planetary-defense spectral checks on near-Earth asteroids.",
+          url: "https://science.nasa.gov/mission/webb/"
+        },
+        {
+          id: "ds-voyager1",
+          name: "Voyager 1",
+          agency: "NASA / JPL",
+          status: "Interstellar",
+          distance: "~169 AU (~25.3B km)",
+          metric: "~23h 25m one-way light",
+          summary: "Humanity's farthest spacecraft, returning plasma and magnetic field readings from beyond the heliopause.",
+          url: "https://science.nasa.gov/mission/voyager/"
+        },
+        {
+          id: "ds-europa",
+          name: "Europa Clipper",
+          agency: "NASA / JPL",
+          status: "Cruise",
+          distance: "Inner–Outer Transfer",
+          metric: "Target: Jupiter (2030)",
+          summary: "En route to conduct nearly 50 close flybys of Jupiter's icy ocean moon Europa to assess habitability.",
+          url: "https://europa.nasa.gov/"
+        },
+        {
+          id: "ds-hera",
+          name: "Hera Planetary Defense",
+          agency: "ESA",
+          status: "Cruise",
+          distance: "Asteroid Belt Inbound",
+          metric: "Target: Didymos / Dimorphos",
+          summary: "Heading to survey the crater left by NASA's DART impact and validate asteroid deflection physics.",
+          url: "https://www.esa.int/Space_Safety/Hera"
+        },
+        {
+          id: "ds-artemis-infra",
+          name: "Lunar Base Architecture",
+          agency: "NASA & Partners",
+          status: "Active Preps",
+          distance: "384,400 km (Moon)",
+          metric: "2027 Artemis III",
+          summary: "NASA's December 2026 Moon Base Update advanced nuclear surface power and Artemis III rollout plans.",
+          url: "https://www.nasa.gov/news-release/nasas-golden-age-historic-2026-from-moon-to-mars/"
+        }
+      ];
+
+      const SKY_EVENTS = [
+        { id: "sky-quadrantids", name: "Quadrantids Meteor Shower Peak", date: "Jan 3–4, 2027", iso: "2027-01-04T06:00:00Z", type: "Meteor Shower", detail: "Active Dec 28 – Jan 12. Sharp 6-hour peak of 40–120 meteors/hr, best in Northern Hemisphere." },
+        { id: "sky-geminids-recap", name: "Geminids Peak (Recently Passed)", date: "Dec 13–14, 2026", iso: "2026-12-14T04:00:00Z", type: "Recap", detail: "2026's strongest annual shower delivered bright multi-colored meteors from asteroid 3200 Phaethon." },
+        { id: "sky-2027-eclipse", name: "Marquee Total Solar Eclipse of 2027", date: "Aug 2, 2027", iso: "2027-08-02T10:00:00Z", type: "Solar Eclipse", detail: "One of the signature events of the decade—2nd-longest total solar eclipse of the 21st century." },
+        { id: "sky-lyrids-2027", name: "Lyrids Meteor Shower Peak", date: "Apr 22–23, 2027", iso: "2027-04-22T08:00:00Z", type: "Meteor Shower", detail: "Spring shower producing ~18–20 swift meteors per hour with occasional bright dust trains." },
+        { id: "sky-perseids-2027", name: "Perseids Meteor Shower Peak", date: "Aug 12–13, 2027", iso: "2027-08-13T04:00:00Z", type: "Meteor Shower", detail: "Classic warm-summer peak with fast meteors radiating from Perseus (~60–100/hr)." }
+      ];
+
+      const KP_DATA = [
+        { label: "Dec 23 00Z", kp: 1.0, day: "Dec 23" },
+        { label: "Dec 23 06Z", kp: 1.3, day: "Dec 23" },
+        { label: "Dec 23 12Z", kp: 1.7, day: "Dec 23" },
+        { label: "Dec 23 18Z", kp: 2.3, day: "Dec 23" },
+        { label: "Dec 24 00Z", kp: 3.3, day: "Dec 24" },
+        { label: "Dec 24 06Z", kp: 4.3, day: "Dec 24" },
+        { label: "Dec 24 12Z", kp: 5.0, day: "Dec 24" },
+        { label: "Dec 24 18Z", kp: 4.7, day: "Dec 24" },
+        { label: "Dec 25 00Z", kp: 4.0, day: "Dec 25" },
+        { label: "Dec 25 06Z", kp: 3.3, day: "Dec 25" },
+        { label: "Dec 25 12Z", kp: 2.7, day: "Dec 25" },
+        { label: "Dec 25 18Z", kp: 2.3, day: "Dec 25" }
+      ];
+
+      const NEOS = [
+        { id: "neo-2021-pf7", name: "2021 PF7", date: "Dec 26, 2026 · 19:17 UTC", iso: "2026-12-26T19:17:00Z", ld: 15.46, km: "5,943,691 km", status: "Safe Flyby", angleDeg: 42 },
+        { id: "neo-2023-fp1", name: "2023 FP1", date: "Jan 5, 2027 · 02:21 UTC", iso: "2027-01-05T02:21:00Z", ld: 10.4, km: "3,997,760 km", status: "Safe Flyby", angleDeg: 138 },
+        { id: "neo-apophis", name: "99942 Apophis (2029 Ref)", date: "Apr 13, 2029", iso: "2029-04-13T21:46:00Z", ld: 0.08, km: "~31,600 km (below GEO)", status: "Historic Flyby", angleDeg: -55 }
+      ];
+
+      const FLEET_BREAKDOWN = [
+        { label: "Starlink", pct: 65.7, count: "11,139", colorToken: "--chart-1" },
+        { label: "Other LEO Comms", pct: 12.1, count: "2,051", colorToken: "--chart-2" },
+        { label: "Earth Observation", pct: 9.4, count: "1,594", colorToken: "--chart-3" },
+        { label: "Gov / Defense / GNSS", pct: 8.2, count: "1,390", colorToken: "--chart-4" },
+        { label: "Science & Tech Demo", pct: 4.6, count: "780", colorToken: "--chart-5" }
+      ];
+
+      const SATELLITES = [
+        { id: "iss", name: "ISS (Zarya)", incDeg: 51.64, periodMin: 92.9, altKm: 418, speedKms: 7.66, phase0: 1.15, lon0: -48, colorToken: "--chart-1", desc: "Expedition 75 · Crew-13 + Soyuz" },
+        { id: "tiangong", name: "Tiangong (CSS)", incDeg: 41.47, periodMin: 92.2, altKm: 389, speedKms: 7.68, phase0: 2.85, lon0: 102, colorToken: "--chart-2", desc: "Shenzhou-24 Rotation" },
+        { id: "hubble", name: "Hubble Space Telescope", incDeg: 28.47, periodMin: 95.4, altKm: 535, speedKms: 7.59, phase0: 0.35, lon0: 24, colorToken: "--chart-4", desc: "2.4m Optical/UV Observatory" }
+      ];
+
+      const GROUND_STATIONS = [
+        { name: "KSC", lat: 28.5, lon: -80.6 },
+        { name: "Kourou", lat: 5.2, lon: -52.8 },
+        { name: "Vandenberg", lat: 34.7, lon: -120.6 },
+        { name: "Jiuquan", lat: 40.9, lon: 100.3 },
+        { name: "Baikonur", lat: 45.9, lon: 63.3 },
+        { name: "Canberra", lat: -35.4, lon: 149.0 }
+      ];
+
+      // Simplified continent polygons [lon, lat] for crisp zero-dependency world map
+      const CONTINENTS = [
+        [[-168,66],[-156,71],[-132,69],[-118,68],[-96,70],[-82,63],[-64,60],[-56,48],[-68,44],[-76,35],[-82,25],[-96,26],[-98,18],[-84,9],[-79,8],[-88,14],[-105,20],[-114,31],[-124,42],[-138,59],[-158,56],[-168,66]], // North America
+        [[-52,60],[-42,60],[-20,72],[-24,82],[-54,82],[-70,76],[-58,66],[-52,60]], // Greenland
+        [[-80,10],[-62,10],[-35,-6],[-38,-18],[-48,-28],[-58,-38],[-66,-54],[-74,-52],[-72,-20],[-81,-5],[-80,10]], // South America
+        [[-10,36],[12,38],[28,41],[42,46],[60,55],[62,68],[30,70],[16,69],[6,60],[-8,48],[-10,36]], // Europe
+        [[-16,15],[-12,28],[10,36],[32,31],[42,12],[50,11],[42,-12],[34,-26],[22,-34],[14,-22],[10,4],[-8,5],[-16,15]], // Africa
+        [[28,41],[42,46],[60,55],[62,68],[94,74],[138,72],[170,66],[162,56],[142,48],[132,35],[122,30],[114,22],[102,12],[104,2],[96,16],[80,8],[68,24],[56,24],[44,12],[34,30],[28,41]], // Asia
+        [[114,-22],[126,-14],[144,-12],[153,-28],[146,-38],[130,-33],[115,-34],[114,-22]], // Australia
+        [[-180,-72],[-120,-74],[-60,-66],[0,-70],[60,-68],[120,-66],[180,-72],[180,-86],[-180,-86],[-180,-72]] // Antarctica
+      ];
+
+      // ---------- Persistent State ----------
+      const STORAGE_KEY = "orbitdeck_watchlist_v1";
+      let state = {
+        activeTab: "overview",
+        heroIdx: 0,
+        launchScope: "all",
+        launchProvider: "All",
+        newsCategory: "All",
+        searchQuery: "",
+        activeSats: { iss: true, tiangong: true, hubble: true },
+        mapOpts: { terminator: true, stations: true },
+        selectedNeoId: "neo-2023-fp1",
+        watchlist: loadWatchlist(),
+        liveNewsOverride: null,
+        liveIssOverride: null
+      };
+
+      function loadWatchlist() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch {}
+        return {
+          items: [
+            { id: "hero-solar-orbiter", type: "Mission Event", title: "Solar Orbiter Venus Gravity Assist", dateLabel: "Dec 25, 2026 · 00:00 UTC", iso: "2026-12-25T00:00:00Z" },
+            { id: "launch-artemis-iii", type: "Launch", title: "Artemis III (SLS / Orion)", dateLabel: "2027 · Rollout Preps", iso: "2027-07-01T12:00:00Z" }
+          ]
+        };
+      }
+      function saveWatchlist() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.watchlist)); } catch {}
+        updateWatchlistBadge();
+      }
+      function isSaved(id) { return state.watchlist.items.some(it => it.id === id); }
+      function toggleWatchItem(item) {
+        const idx = state.watchlist.items.findIndex(it => it.id === item.id);
+        if (idx >= 0) {
+          state.watchlist.items.splice(idx, 1);
+          showToast(`Removed "${item.title}" from Watchlist`);
+        } else {
+          state.watchlist.items.unshift(item);
+          showToast(`Saved "${item.title}" to Watchlist`);
+        }
+        saveWatchlist();
+        renderCurrentViews();
+      }
+      function updateWatchlistBadge() {
+        document.getElementById("watchlistCountBadge").textContent = state.watchlist.items.length;
+      }
+
+      // ---------- Theme Helper for Canvas/SVG ----------
+      function themeVar(name, fallback) {
+        const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return val || fallback;
+      }
+
+      // ---------- Toast Helper ----------
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add("hidden"), 2500);
+      }
+
+      // ---------- Formatting / Countdown ----------
+      function formatCountdown(targetIso) {
+        const diff = new Date(targetIso).getTime() - Date.now();
+        const past = diff < 0;
+        const abs = Math.abs(diff);
+        const days = Math.floor(abs / 86400000);
+        const hrs = Math.floor((abs % 86400000) / 3600000);
+        const mins = Math.floor((abs % 3600000) / 60000);
+        const secs = Math.floor((abs % 60000) / 1000);
+        const pad = n => String(n).padStart(2, "0");
+        return { past, days, hrs, mins, secs, compact: `${past ? "T+" : "T-"}${days}d ${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s` };
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+      }
+
+      // ---------- Tab Navigation ----------
+      function setTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll(".tab-btn").forEach(btn => {
+          btn.setAttribute("aria-selected", btn.dataset.tab === tabName ? "true" : "false");
+        });
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        const activePanel = document.getElementById(`tab-${tabName}`);
+        if (activePanel) {
+          activePanel.classList.remove("hidden");
+          activePanel.classList.remove("panel-enter");
+          void activePanel.offsetWidth;
+          activePanel.classList.add("panel-enter");
+        }
+        if (tabName === "orbits") drawOrbitCanvas("mainOrbitCanvas", 390, true);
+        if (tabName === "overview") drawOrbitCanvas("miniOrbitCanvas", 240, false);
+        if (tabName === "weather") { drawKpChart(); drawNeoRadar(); }
+        if (tabName === "watchlist") renderWatchlist();
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          clearSearchIfActive();
+          setTab(btn.dataset.tab);
+        });
+      });
+      document.querySelectorAll("[data-jump-tab]").forEach(btn => {
+        btn.addEventListener("click", () => setTab(btn.dataset.jumpTab));
+      });
+      document.getElementById("brandHomeBtn").addEventListener("click", () => { clearSearchIfActive(); setTab("overview"); });
+      document.getElementById("watchlistJumpBtn").addEventListener("click", () => { clearSearchIfActive(); setTab("watchlist"); });
+
+      // ---------- Hero Countdown Switch ----------
+      function renderHero() {
+        const ev = HERO_EVENTS[state.heroIdx];
+        document.getElementById("heroBadge").textContent = ev.badge;
+        document.getElementById("heroAgency").textContent = ev.agency;
+        document.getElementById("heroLocation").textContent = ev.location;
+        document.getElementById("heroTitle").textContent = ev.title;
+        document.getElementById("heroDesc").textContent = ev.desc;
+        document.getElementById("heroWindowLabel").textContent = ev.windowLabel;
+        const saved = isSaved(ev.id);
+        document.getElementById("heroTrackBtn").textContent = saved ? "Saved in Watchlist ✓" : "Add to Watchlist";
+        document.querySelectorAll(".hero-switch").forEach((b, i) => b.classList.toggle("active", i === state.heroIdx));
+        tickHeroCountdown();
+      }
+      function tickHeroCountdown() {
+        const ev = HERO_EVENTS[state.heroIdx];
+        const cd = formatCountdown(ev.targetIso);
+        document.getElementById("cdDays").textContent = String(cd.days).padStart(2, "0");
+        document.getElementById("cdHours").textContent = String(cd.hrs).padStart(2, "0");
+        document.getElementById("cdMins").textContent = String(cd.mins).padStart(2, "0");
+        document.getElementById("cdSecs").textContent = String(cd.secs).padStart(2, "0");
+      }
+      document.querySelectorAll(".hero-switch").forEach(btn => {
+        btn.addEventListener("click", () => { state.heroIdx = Number(btn.dataset.heroIdx); renderHero(); });
+      });
+      document.getElementById("heroTrackBtn").addEventListener("click", () => {
+        const ev = HERO_EVENTS[state.heroIdx];
+        toggleWatchItem({ id: ev.id, type: ev.category, title: ev.title, dateLabel: ev.windowLabel, iso: ev.targetIso });
+      });
+      document.getElementById("heroDetailBtn").addEventListener("click", () => {
+        const ev = HERO_EVENTS[state.heroIdx];
+        openModal({
+          meta: `${ev.badge} · ${ev.agency}`,
+          title: ev.title,
+          bodyHtml: `<p class="text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(ev.desc)}</p>
+            <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1 text-xs">
+              <div><strong class="text-[var(--foreground)]">Window:</strong> <span class="text-[var(--muted-foreground)]">${escapeHtml(ev.windowLabel)}</span></div>
+              <div><strong class="text-[var(--foreground)]">Location:</strong> <span class="text-[var(--muted-foreground)]">${escapeHtml(ev.location)}</span></div>
+              <div class="pt-1 text-[var(--muted-foreground)]">${escapeHtml(ev.details)}</div>
+            </div>`,
+          url: ev.url,
+          watchItem: { id: ev.id, type: ev.category, title: ev.title, dateLabel: ev.windowLabel, iso: ev.targetIso }
+        });
+      });
+
+      // ---------- Fleet Donut SVG ----------
+      function renderFleetDonut() {
+        const svg = document.getElementById("fleetDonutSvg");
+        const legend = document.getElementById("fleetLegend");
+        const r = 72, cx = 100, cy = 100, circ = 2 * Math.PI * r;
+        let offset = 0;
+        let paths = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${themeVar("--border", "#333")}" stroke-width="20"/>`;
+        FLEET_BREAKDOWN.forEach(seg => {
+          const dash = (seg.pct / 100) * circ;
+          const color = themeVar(seg.colorToken, "#3b82f6");
+          paths += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="20"
+            stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})" />`;
+          offset += dash;
+        });
+        paths += `<text x="100" y="96" text-anchor="middle" fill="${themeVar("--foreground", "#fff")}" font-size="22" font-weight="600">16.9k</text>
+                  <text x="100" y="116" text-anchor="middle" fill="${themeVar("--muted-foreground", "#999")}" font-size="12">Active Sats</text>`;
+        svg.innerHTML = paths;
+        legend.innerHTML = FLEET_BREAKDOWN.map(seg => `
+          <div class="flex items-center justify-between gap-2">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${themeVar(seg.colorToken, "#3b82f6")}"></span>
+              <span class="truncate">${escapeHtml(seg.label)}</span>
+            </span>
+            <span class="font-mono tabular-nums text-[var(--muted-foreground)]">${seg.pct}%</span>
+          </div>`).join("");
+      }
+
+      // ---------- Overview Previews ----------
+      function renderOverviewLists() {
+        const newsList = state.liveNewsOverride || NEWS;
+        document.getElementById("overviewNewsList").innerHTML = newsList.slice(0, 4).map(n => `
+          <div class="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3 cursor-pointer group" data-open-news="${escapeHtml(n.id)}">
+            <div class="space-y-1 min-w-0">
+              <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(n.category)} · ${escapeHtml(n.source)} · ${escapeHtml(n.date)}</div>
+              <div class="text-sm font-medium leading-snug group-hover:text-[var(--link)] transition-colors">${escapeHtml(n.title)}</div>
+            </div>
+          </div>`).join("");
+
+        const upcoming = LAUNCHES.filter(l => l.scope === "upcoming").slice(0, 4);
+        document.getElementById("overviewLaunchList").innerHTML = upcoming.map(l => `
+          <div class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 cursor-pointer group" data-open-launch="${escapeHtml(l.id)}">
+            <div class="min-w-0">
+              <div class="text-sm font-medium truncate group-hover:text-[var(--link)] transition-colors">${escapeHtml(l.name)}</div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(l.provider)} · ${escapeHtml(l.vehicle)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-mono tabular-nums font-medium" data-cd="${escapeHtml(l.netIso)}">${formatCountdown(l.netIso).compact}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(l.status)}</div>
+            </div>
+          </div>`).join("");
+
+        bindDynamicCardClicks();
+      }
+
+      // ---------- Launches Tab ----------
+      function renderLaunchFilters() {
+        const providers = ["All", ...Array.from(new Set(LAUNCHES.map(l => l.provider)))];
+        document.getElementById("providerFilters").innerHTML = providers.map(p =>
+          `<button type="button" data-provider="${escapeHtml(p)}" class="chip whitespace-nowrap px-3 py-1.5 rounded-lg text-xs ${state.launchProvider === p ? "active" : ""}">${escapeHtml(p)}</button>`
+        ).join("");
+        document.querySelectorAll("[data-provider]").forEach(b => {
+          b.addEventListener("click", () => {
+            state.launchProvider = b.dataset.provider;
+            renderLaunchFilters();
+            renderLaunches();
+          });
+        });
+      }
+
+      function renderLaunches() {
+        const filtered = LAUNCHES.filter(l => {
+          if (state.launchScope !== "all" && l.scope !== state.launchScope) return false;
+          if (state.launchProvider !== "All" && l.provider !== state.launchProvider) return false;
+          return true;
+        });
+        document.getElementById("launchGrid").innerHTML = filtered.length ? filtered.map(l => {
+          const saved = isSaved(l.id);
+          const statusColor = l.status.includes("Success") ? "text-[var(--success)]"
+            : l.status.includes("Rescheduled") ? "text-[var(--warning)]" : "text-[var(--foreground)]";
+          return `
+            <article class="surface-card surface-card-hover rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-medium">${escapeHtml(l.provider)}</span>
+                  <span class="font-medium ${statusColor}">${escapeHtml(l.status)}</span>
+                </div>
+                <div>
+                  <h2 class="text-base font-semibold leading-snug">${escapeHtml(l.name)}</h2>
+                  <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(l.vehicle)}</div>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(l.summary)}</p>
+              </div>
+              <div class="space-y-3 pt-3 border-t border-[var(--border)]">
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div class="text-[var(--muted-foreground)]">Countdown</div>
+                    <div class="font-mono tabular-nums font-medium mt-0.5" data-cd="${escapeHtml(l.netIso)}">${formatCountdown(l.netIso).compact}</div>
+                  </div>
+                  <div>
+                    <div class="text-[var(--muted-foreground)]">Target Orbit</div>
+                    <div class="font-medium truncate mt-0.5">${escapeHtml(l.orbit)}</div>
+                  </div>
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(l.pad)}</div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-open-launch="${escapeHtml(l.id)}" class="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium btn-secondary">Details</button>
+                  <button type="button" data-toggle-launch="${escapeHtml(l.id)}" class="px-3 py-1.5 rounded-lg text-xs font-medium ${saved ? "btn-primary" : "btn-secondary"}">${saved ? "Saved ✓" : "Track"}</button>
+                </div>
+              </div>
+            </article>`;
+        }).join("") : `<div class="col-span-full text-sm text-[var(--muted-foreground)] py-8 text-center">No launches match this filter.</div>`;
+        bindDynamicCardClicks();
+      }
+
+      document.querySelectorAll(".launch-scope").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.launchScope = btn.dataset.launchScope;
+          document.querySelectorAll(".launch-scope").forEach(b => b.classList.toggle("active", b === btn));
+          renderLaunches();
+        });
+      });
+
+      // ---------- News Wire Tab ----------
+      function renderNewsFilters() {
+        const list = state.liveNewsOverride || NEWS;
+        const cats = ["All", ...Array.from(new Set(list.map(n => n.category)))];
+        document.getElementById("newsCategoryFilters").innerHTML = cats.map(c =>
+          `<button type="button" data-news-cat="${escapeHtml(c)}" class="chip whitespace-nowrap px-3 py-1.5 rounded-lg text-xs ${state.newsCategory === c ? "active" : ""}">${escapeHtml(c)}</button>`
+        ).join("");
+        document.querySelectorAll("[data-news-cat]").forEach(b => {
+          b.addEventListener("click", () => {
+            state.newsCategory = b.dataset.newsCat;
+            renderNewsFilters();
+            renderNews();
+          });
+        });
+      }
+
+      function renderNews() {
+        const list = state.liveNewsOverride || NEWS;
+        const filtered = state.newsCategory === "All" ? list : list.filter(n => n.category === state.newsCategory);
+        document.getElementById("newsCountLabel").textContent = `${filtered.length} articles`;
+        document.getElementById("newsGrid").innerHTML = filtered.map(n => {
+          const saved = isSaved(n.id);
+          return `
+            <article class="surface-card surface-card-hover rounded-2xl p-5 flex flex-col justify-between gap-4">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+                  <span class="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-medium">${escapeHtml(n.category)}</span>
+                  <span>${escapeHtml(n.date)} · ${escapeHtml(n.readTime || "3 min")}</span>
+                </div>
+                <h2 class="text-base font-semibold leading-snug cursor-pointer hover:text-[var(--link)] transition-colors" data-open-news="${escapeHtml(n.id)}">${escapeHtml(n.title)}</h2>
+                <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(n.excerpt)}</p>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-3 border-t border-[var(--border)] text-xs">
+                <span class="text-[var(--muted-foreground)]">${escapeHtml(n.source)}</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-open-news="${escapeHtml(n.id)}" class="font-medium text-[var(--link)] hover:underline">Brief</button>
+                  <button type="button" data-toggle-news="${escapeHtml(n.id)}" class="px-2.5 py-1 rounded-md ${saved ? "btn-primary" : "btn-secondary"}">${saved ? "Saved ✓" : "Save"}</button>
+                </div>
+              </div>
+            </article>`;
+        }).join("");
+        bindDynamicCardClicks();
+      }
+
+      // ---------- Crew Rosters ----------
+      function renderCrews() {
+        document.getElementById("issCrewList").innerHTML = ISS_CREW.map(c => `
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-medium">${escapeHtml(c.name)}</div>
+              <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(c.agency)}</span>
+            </div>
+            <div class="text-xs text-[var(--foreground)] mt-0.5">${escapeHtml(c.role)}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(c.note)}</div>
+          </div>`).join("");
+
+        document.getElementById("tiangongCrewList").innerHTML = TIANGONG_CREW.map(c => `
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-medium">${escapeHtml(c.name)}</div>
+              <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(c.agency)}</span>
+            </div>
+            <div class="text-xs text-[var(--foreground)] mt-0.5">${escapeHtml(c.role)}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-relaxed">${escapeHtml(c.note)}</div>
+          </div>`).join("");
+      }
+
+      // ---------- Deep Space & Skywatching ----------
+      function renderDeepSpace() {
+        document.getElementById("deepSpaceGrid").innerHTML = DEEP_SPACE.map(d => `
+          <article class="surface-card surface-card-hover rounded-2xl p-5 flex flex-col justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="text-[var(--muted-foreground)]">${escapeHtml(d.agency)}</span>
+                <span class="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-medium">${escapeHtml(d.status)}</span>
+              </div>
+              <h3 class="text-base font-semibold">${escapeHtml(d.name)}</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(d.summary)}</p>
+            </div>
+            <div class="pt-3 border-t border-[var(--border)] space-y-1 text-xs">
+              <div class="flex justify-between gap-2"><span class="text-[var(--muted-foreground)]">Position</span><span class="font-mono tabular-nums font-medium">${escapeHtml(d.distance)}</span></div>
+              <div class="flex justify-between gap-2"><span class="text-[var(--muted-foreground)]">Status</span><span class="truncate">${escapeHtml(d.metric)}</span></div>
+              <a href="${escapeHtml(d.url)}" target="_blank" rel="noopener noreferrer" class="inline-block pt-1 font-medium text-[var(--link)] hover:underline">Mission page ↗</a>
+            </div>
+          </article>`).join("");
+
+        document.getElementById("skyEventsList").innerHTML = SKY_EVENTS.map(ev => {
+          const saved = isSaved(ev.id);
+          return `
+            <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="space-y-0.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-medium">${escapeHtml(ev.name)}</span>
+                  <span class="text-xs px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">${escapeHtml(ev.type)}</span>
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(ev.date)} · ${escapeHtml(ev.detail)}</div>
+              </div>
+              <button type="button" data-toggle-sky="${escapeHtml(ev.id)}" class="self-start sm:self-center shrink-0 px-3 py-1 rounded-md text-xs font-medium ${saved ? "btn-primary" : "btn-secondary"}">${saved ? "Saved ✓" : "Track"}</button>
+            </div>`;
+        }).join("");
+        bindDynamicCardClicks();
+      }
+
+      // ---------- Live Moon Phase Calculation ----------
+      function computeMoonPhase(date = new Date()) {
+        const synodic = 29.53058867;
+        const knownNewMoon = Date.UTC(2026, 11, 9, 0, 52, 0); // Dec 9, 2026 approx New Moon
+        let days = ((date.getTime() - knownNewMoon) / 86400000) % synodic;
+        if (days < 0) days += synodic;
+        const phase = days / synodic; // 0..1
+        const illum = (1 - Math.cos(phase * 2 * Math.PI)) / 2;
+        let name = "New Moon";
+        if (phase < 0.03 || phase > 0.97) name = "New Moon";
+        else if (phase < 0.22) name = "Waxing Crescent";
+        else if (phase < 0.28) name = "First Quarter";
+        else if (phase < 0.47) name = "Waxing Gibbous";
+        else if (phase < 0.53) name = "Full Moon";
+        else if (phase < 0.72) name = "Waning Gibbous";
+        else if (phase < 0.78) name = "Last Quarter";
+        else name = "Waning Crescent";
+        const daysToFull = ((0.5 - phase + 1) % 1) * synodic;
+        const daysToNew = ((1 - phase) % 1) * synodic;
+        return { phase, age: days, illum: Math.round(illum * 100), name, daysToFull, daysToNew };
+      }
+
+      function renderMoonSvg(svgId, phase) {
+        const svg = document.getElementById(svgId);
+        if (!svg) return;
+        const size = svgId === "overviewMoonSvg" ? 64 : 96;
+        const r = size * 0.42;
+        const cx = size / 2, cy = size / 2;
+        const lightColor = themeVar("--foreground", "#e5e7eb");
+        const darkColor = themeVar("--background", "#0f172a");
+        const strokeColor = themeVar("--border", "#475569");
+        // Terminator ellipse rx
+        const angle = phase * 2 * Math.PI;
+        const waxing = phase <= 0.5;
+        const k = Math.cos(angle);
+        const rx = Math.abs(k) * r;
+        const sweepRight = waxing ? 1 : 0;
+        const sweepTerm = k >= 0 ? (waxing ? 0 : 1) : (waxing ? 1 : 0);
+        const path = `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweepRight} ${cx} ${cy + r} A ${rx} ${r} 0 0 ${sweepTerm} ${cx} ${cy - r} Z`;
+        svg.innerHTML = `
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="${darkColor}" stroke="${strokeColor}" stroke-width="1.5"/>
+          <path d="${path}" fill="${lightColor}" opacity="0.92"/>`;
+      }
+
+      function renderMoonSection() {
+        const m = computeMoonPhase();
+        renderMoonSvg("overviewMoonSvg", m.phase);
+        renderMoonSvg("detailMoonSvg", m.phase);
+        document.getElementById("overviewMoonName").textContent = m.name;
+        document.getElementById("overviewMoonIllum").textContent = `${m.illum}% illuminated`;
+        document.getElementById("detailMoonName").textContent = m.name;
+        document.getElementById("detailMoonIllum").textContent = `${m.illum}% illuminated`;
+        document.getElementById("detailMoonAge").textContent = `Age: ${m.age.toFixed(1)} days`;
+        document.getElementById("nextMoonEvents").innerHTML = `
+          <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <div class="text-[var(--muted-foreground)]">Next Full Moon</div>
+            <div class="font-medium tabular-nums mt-0.5">in ${Math.round(m.daysToFull)} days</div>
+          </div>
+          <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <div class="text-[var(--muted-foreground)]">Next New Moon</div>
+            <div class="font-medium tabular-nums mt-0.5">in ${Math.round(m.daysToNew)} days</div>
+          </div>`;
+      }
+
+      // ---------- Live Orbital Ground Track Canvas ----------
+      function getSatState(sat, nowMs) {
+        if (sat.id === "iss" && state.liveIssOverride) {
+          return {
+            lat: state.liveIssOverride.latitude,
+            lon: state.liveIssOverride.longitude,
+            alt: Math.round(state.liveIssOverride.altitude),
+            vel: (state.liveIssOverride.velocity / 3600).toFixed(2),
+            source: "Live API"
+          };
+        }
+        const tSec = nowMs / 1000;
+        const periodSec = sat.periodMin * 60;
+        const omega = (2 * Math.PI) / periodSec;
+        const earthRotDegPerSec = 360 / 86164;
+        const refSec = Date.UTC(2026, 11, 24, 0, 0, 0) / 1000;
+        const dt = tSec - refSec;
+        const phase = sat.phase0 + omega * dt;
+        const incRad = (sat.incDeg * Math.PI) / 180;
+        const lat = (Math.asin(Math.sin(incRad) * Math.sin(phase)) * 180) / Math.PI;
+        let lonOrbit = (Math.atan2(Math.cos(incRad) * Math.sin(phase), Math.cos(phase)) * 180) / Math.PI;
+        let lon = sat.lon0 + lonOrbit - earthRotDegPerSec * dt;
+        lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+        return { lat, lon, alt: sat.altKm, vel: sat.speedKms.toFixed(2), source: "Propagated" };
+      }
+
+      function getSubsolar(nowMs) {
+        const d = new Date(nowMs);
+        const utcHours = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+        let lon = 180 - utcHours * 15;
+        if (lon > 180) lon -= 360;
+        if (lon < -180) lon += 360;
+        // Approximate solar declination for day of year
+        const start = Date.UTC(d.getUTCFullYear(), 0, 0);
+        const doy = (nowMs - start) / 86400000;
+        const lat = -23.44 * Math.cos(((2 * Math.PI) / 365) * (doy + 10));
+        return { lat, lon };
+      }
+
+      function drawOrbitCanvas(canvasId, logicalHeight, interactiveFull) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const parentW = canvas.parentElement.clientWidth || 720;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(parentW * dpr);
+        canvas.height = Math.round(logicalHeight * dpr);
+        canvas.style.height = `${logicalHeight}px`;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const W = parentW, H = logicalHeight;
+        const toX = lon => ((lon + 180) / 360) * W;
+        const toY = lat => ((90 - lat) / 180) * H;
+
+        const isLight = document.documentElement.classList.contains("light");
+        const bg = themeVar("--background", isLight ? "#f8fafc" : "#0b1120");
+        const land = isLight ? "#dbe4ee" : "#1e293b";
+        const landStroke = isLight ? "#b6c4d5" : "#334155";
+        const gridColor = isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.07)";
+        const nightFill = isLight ? "rgba(15,23,42,0.16)" : "rgba(0,0,0,0.40)";
+        const textColor = themeVar("--foreground", isLight ? "#0f172a" : "#e2e8f0");
+        const muted = themeVar("--muted-foreground", "#64748b");
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Graticule
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        for (let lon = -150; lon <= 150; lon += 30) {
+          ctx.beginPath(); ctx.moveTo(toX(lon), 0); ctx.lineTo(toX(lon), H); ctx.stroke();
+        }
+        for (let lat = -60; lat <= 60; lat += 30) {
+          ctx.beginPath(); ctx.moveTo(0, toY(lat)); ctx.lineTo(W, toY(lat)); ctx.stroke();
+        }
+
+        // Equator
+        ctx.strokeStyle = isLight ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.16)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(0, toY(0)); ctx.lineTo(W, toY(0)); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Continents
+        ctx.fillStyle = land;
+        ctx.strokeStyle = landStroke;
+        ctx.lineWidth = 1;
+        CONTINENTS.forEach(poly => {
+          ctx.beginPath();
+          poly.forEach(([lon, lat], i) => {
+            if (i === 0) ctx.moveTo(toX(lon), toY(lat));
+            else ctx.lineTo(toX(lon), toY(lat));
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        const nowMs = Date.now();
+        const sun = getSubsolar(nowMs);
+
+        // Solar Terminator night shadow
+        if (state.mapOpts.terminator || !interactiveFull) {
+          ctx.fillStyle = nightFill;
+          ctx.beginPath();
+          const decRad = (sun.lat * Math.PI) / 180;
+          const tanDec = Math.tan(decRad) || 0.001;
+          for (let lon = -180; lon <= 180; lon += 3) {
+            const ha = ((lon - sun.lon) * Math.PI) / 180;
+            const latT = (Math.atan(-Math.cos(ha) / tanDec) * 180) / Math.PI;
+            if (lon === -180) ctx.moveTo(toX(lon), toY(latT));
+            else ctx.lineTo(toX(lon), toY(latT));
+          }
+          // In northern winter (sun.lat < 0), north pole is dark
+          const edgeY = sun.lat < 0 ? 0 : H;
+          ctx.lineTo(W, edgeY);
+          ctx.lineTo(0, edgeY);
+          ctx.closePath();
+          ctx.fill();
+
+          // Sun marker
+          ctx.fillStyle = themeVar("--warning", "#f59e0b");
+          ctx.beginPath(); ctx.arc(toX(sun.lon), toY(sun.lat), 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Ground stations
+        if (interactiveFull && state.mapOpts.stations) {
+          ctx.font = "12px sans-serif";
+          GROUND_STATIONS.forEach(gs => {
+            const x = toX(gs.lon), y = toY(gs.lat);
+            ctx.fillStyle = muted;
+            ctx.beginPath(); ctx.arc(x, y, 2.8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = textColor;
+            ctx.globalAlpha = 0.72;
+            ctx.fillText(gs.name, x + 5, y + 4);
+            ctx.globalAlpha = 1;
+          });
+        }
+
+        // Draw satellite orbits & positions
+        const telemetryRows = [];
+        SATELLITES.forEach(sat => {
+          const visible = interactiveFull ? state.activeSats[sat.id] : true;
+          const color = themeVar(sat.colorToken, "#3b82f6");
+          const pos = getSatState(sat, nowMs);
+          telemetryRows.push({ sat, pos, color });
+          if (!visible) return;
+
+          // Past 30 min + Future 65 min ground track
+          ctx.strokeStyle = color;
+          ctx.lineWidth = interactiveFull ? 1.8 : 1.5;
+          ctx.globalAlpha = 0.72;
+          ctx.beginPath();
+          let prevLon = null;
+          for (let m = -30; m <= 65; m += 1.5) {
+            const p = getSatState(sat, nowMs + m * 60000);
+            const x = toX(p.lon), y = toY(p.lat);
+            if (prevLon === null || Math.abs(p.lon - prevLon) > 180) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+            prevLon = p.lon;
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          // Footprint ring
+          const cx = toX(pos.lon), cy = toY(pos.lat);
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, interactiveFull ? 22 : 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          // Spacecraft dot + label
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(cx, cy, interactiveFull ? 5.2 : 4, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = bg; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.font = "600 12px sans-serif";
+          ctx.fillStyle = textColor;
+          const labelX = cx + 8 > W - 75 ? cx - 64 : cx + 8;
+          ctx.fillText(sat.name.split(" ")[0], labelX, cy - 6);
+        });
+
+        // Update telemetry cards
+        if (interactiveFull) {
+          document.getElementById("subsolarReadout").textContent = `Subsolar: ${sun.lat.toFixed(1)}°N, ${sun.lon.toFixed(1)}°E`;
+          document.getElementById("mainOrbitTelemetry").innerHTML = telemetryRows.map(({ sat, pos, color }) => `
+            <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-2 text-sm font-semibold">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span>
+                  ${escapeHtml(sat.name)}
+                </span>
+                <span class="text-xs text-[var(--muted-foreground)]">${pos.source}</span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(sat.desc)}</div>
+              <div class="grid grid-cols-3 gap-1 pt-1 text-xs font-mono tabular-nums">
+                <div><span class="text-[var(--muted-foreground)] block">Lat/Lon</span>${pos.lat.toFixed(1)}°, ${pos.lon.toFixed(1)}°</div>
+                <div><span class="text-[var(--muted-foreground)] block">Alt</span>${pos.alt} km</div>
+                <div><span class="text-[var(--muted-foreground)] block">Vel</span>${pos.vel} km/s</div>
+              </div>
+            </div>`).join("");
+        } else {
+          document.getElementById("miniOrbitTelemetry").innerHTML = telemetryRows.map(({ sat, pos, color }) => `
+            <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--border)] flex flex-col gap-0.5 min-w-0">
+              <span class="flex items-center gap-1.5 font-medium truncate">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>
+                ${escapeHtml(sat.name.split(" ")[0])}
+              </span>
+              <span class="font-mono tabular-nums text-[var(--muted-foreground)] truncate">${pos.lat.toFixed(1)}°, ${pos.lon.toFixed(1)}°</span>
+            </div>`).join("");
+        }
+      }
+
+      document.querySelectorAll(".sat-toggle").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.satToggle;
+          state.activeSats[id] = !state.activeSats[id];
+          btn.classList.toggle("active", state.activeSats[id]);
+          drawOrbitCanvas("mainOrbitCanvas", 390, true);
+        });
+      });
+      document.querySelectorAll(".map-opt").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.mapOpt;
+          state.mapOpts[key] = !state.mapOpts[key];
+          btn.classList.toggle("active", state.mapOpts[key]);
+          drawOrbitCanvas("mainOrbitCanvas", 390, true);
+        });
+      });
+
+      // ---------- NOAA Kp Chart SVG ----------
+      function drawKpChart() {
+        const svg = document.getElementById("kpChartSvg");
+        if (!svg) return;
+        const W = 680, H = 230, padL = 38, padR = 16, padT = 16, padB = 34;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const maxKp = 9;
+        const yFor = kp => padT + plotH - (kp / maxKp) * plotH;
+        const barW = plotW / KP_DATA.length - 8;
+
+        const fg = themeVar("--foreground", "#e2e8f0");
+        const muted = themeVar("--muted-foreground", "#94a3b8");
+        const border = themeVar("--border", "#334155");
+        const cLow = themeVar("--success", "#22c55e");
+        const cMod = themeVar("--chart-2", "#38bdf8");
+        const cWarn = themeVar("--warning", "#f59e0b");
+        const cHigh = themeVar("--error", "#ef4444");
+
+        let out = "";
+        [0, 3, 5, 7, 9].forEach(val => {
+          const y = yFor(val);
+          out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${val === 5 ? cWarn : border}" stroke-dasharray="${val === 5 ? "5,4" : "none"}" opacity="${val === 5 ? 0.85 : 0.6}"/>`;
+          out += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="${val === 5 ? cWarn : muted}" font-size="12">${val === 5 ? "G1" : val}</text>`;
+        });
+
+        KP_DATA.forEach((d, i) => {
+          const x = padL + i * (plotW / KP_DATA.length) + 4;
+          const y = yFor(d.kp);
+          const h = padT + plotH - y;
+          const fill = d.kp >= 6 ? cHigh : d.kp >= 5 ? cWarn : d.kp >= 4 ? cMod : cLow;
+          out += `<g class="kp-bar cursor-pointer" data-kp-idx="${i}">
+            <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="4" fill="${fill}" opacity="0.9"/>
+            ${i % 2 === 0 ? `<text x="${x + barW / 2}" y="${H - 12}" text-anchor="middle" fill="${muted}" font-size="12">${d.label.replace("Dec ", "")}</text>` : ""}
+          </g>`;
+        });
+        svg.innerHTML = out;
+        svg.querySelectorAll(".kp-bar").forEach(g => {
+          const show = () => {
+            const d = KP_DATA[Number(g.dataset.kpIdx)];
+            const scale = d.kp >= 5 ? "G1 Minor Storm · Mid-high latitude aurora" : d.kp >= 4 ? "Active · High latitude aurora possible" : "Quiet";
+            document.getElementById("kpHoverReadout").innerHTML = `<span><strong class="text-[var(--foreground)]">${d.label}:</strong> Kp ${d.kp.toFixed(1)} — ${scale}</span><span class="font-mono tabular-nums">Max Forecast: Kp 5.0 (G1)</span>`;
+          };
+          g.addEventListener("mouseenter", show);
+          g.addEventListener("click", show);
+        });
+      }
+
+      // ---------- NEO Radar Canvas ----------
+      function drawNeoRadar() {
+        const canvas = document.getElementById("neoRadarCanvas");
+        if (!canvas) return;
+        const W = canvas.parentElement.clientWidth || 300;
+        const H = 270;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        canvas.style.height = `${H}px`;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const bg = themeVar("--background", "#0f172a");
+        const border = themeVar("--border", "#334155");
+        const fg = themeVar("--foreground", "#e2e8f0");
+        const muted = themeVar("--muted-foreground", "#94a3b8");
+        const primary = themeVar("--primary", "#3b82f6");
+        const warn = themeVar("--warning", "#f59e0b");
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        const cx = W / 2, cy = H / 2;
+        const maxR = Math.min(W, H) * 0.42;
+        const maxLD = 18;
+        const rForLD = ld => Math.max(12, Math.sqrt(ld / maxLD) * maxR);
+
+        // Reference rings (1 LD, 5 LD, 10 LD, 15 LD)
+        ctx.font = "12px sans-serif";
+        [1, 5, 10, 15].forEach(ld => {
+          const r = rForLD(ld);
+          ctx.strokeStyle = border;
+          ctx.setLineDash(ld === 1 ? [3, 3] : []);
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = muted;
+          if (ld !== 1) ctx.fillText(`${ld} LD`, cx + 4, cy - r + 13);
+        });
+
+        // Earth
+        ctx.fillStyle = primary;
+        ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.fillText("Earth", cx + 9, cy + 4);
+
+        // Moon on 1 LD ring
+        const moonR = rForLD(1);
+        ctx.fillStyle = muted;
+        ctx.beginPath(); ctx.arc(cx - moonR, cy, 3.2, 0, Math.PI * 2); ctx.fill();
+
+        // NEOs
+        NEOS.forEach(neo => {
+          const selected = neo.id === state.selectedNeoId;
+          const r = neo.ld < 0.5 ? 11 : rForLD(neo.ld);
+          const rad = (neo.angleDeg * Math.PI) / 180;
+          const x = cx + Math.cos(rad) * r;
+          const y = cy + Math.sin(rad) * r;
+          ctx.strokeStyle = selected ? warn : muted;
+          ctx.globalAlpha = selected ? 0.65 : 0.25;
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = selected ? warn : fg;
+          ctx.beginPath(); ctx.arc(x, y, selected ? 5.5 : 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = selected ? fg : muted;
+          ctx.font = selected ? "600 12px sans-serif" : "12px sans-serif";
+          const short = neo.name.split(" (")[0];
+          const lx = x + 7 > W - 68 ? x - 72 : x + 7;
+          ctx.fillText(short, lx, y + 4);
+        });
+
+        const active = NEOS.find(n => n.id === state.selectedNeoId);
+        if (active) {
+          document.getElementById("neoRadarCaption").textContent = `${active.name}: ${active.ld} LD (${active.km}) — ${active.date}`;
+        }
+      }
+
+      function renderNeos() {
+        document.getElementById("neoTableBody").innerHTML = NEOS.map(n => {
+          const saved = isSaved(n.id);
+          const selected = n.id === state.selectedNeoId;
+          return `
+            <tr class="cursor-pointer transition-colors ${selected ? "bg-[var(--secondary)]/50" : "hover:bg-[var(--background)]"}" data-select-neo="${escapeHtml(n.id)}">
+              <td class="py-3 pr-3 font-medium">${escapeHtml(n.name)}</td>
+              <td class="py-3 pr-3 text-[var(--muted-foreground)]">${escapeHtml(n.date)}</td>
+              <td class="py-3 pr-3 font-mono tabular-nums">${n.ld} LD <span class="text-xs text-[var(--muted-foreground)] block">${escapeHtml(n.km)}</span></td>
+              <td class="py-3 pr-3 text-xs">${escapeHtml(n.status)}</td>
+              <td class="py-3 text-right">
+                <button type="button" data-toggle-neo="${escapeHtml(n.id)}" class="px-2.5 py-1 rounded-md text-xs font-medium ${saved ? "btn-primary" : "btn-secondary"}">${saved ? "Saved ✓" : "Track"}</button>
+              </td>
+            </tr>`;
+        }).join("");
+
+        document.querySelectorAll("[data-select-neo]").forEach(row => {
+          row.addEventListener("click", (e) => {
+            if (e.target.closest("button")) return;
+            state.selectedNeoId = row.dataset.selectNeo;
+            renderNeos();
+            drawNeoRadar();
+          });
+        });
+        document.querySelectorAll("[data-toggle-neo]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const n = NEOS.find(x => x.id === btn.dataset.toggleNeo);
+            toggleWatchItem({ id: n.id, type: "Asteroid Flyby", title: `${n.name} (${n.ld} LD)`, dateLabel: n.date, iso: n.iso });
+          });
+        });
+      }
+
+      // ---------- Watchlist Tab ----------
+      function renderWatchlist() {
+        const box = document.getElementById("watchlistContainer");
+        if (!state.watchlist.items.length) {
+          box.innerHTML = `<div class="surface-card rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">Your Watchlist is empty. Click <strong>Track</strong> or <strong>Save</strong> on any launch, article, asteroid, or sky event—or add a custom countdown above.</div>`;
+          return;
+        }
+        box.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${state.watchlist.items.map(item => `
+          <div class="surface-card rounded-xl p-4 flex items-center justify-between gap-3">
+            <div class="min-w-0 space-y-0.5">
+              <div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(item.type)} · ${escapeHtml(item.dateLabel)}</div>
+              <div class="text-sm font-semibold truncate">${escapeHtml(item.title)}</div>
+              ${item.iso ? `<div class="text-xs font-mono tabular-nums text-[var(--link)]" data-cd="${escapeHtml(item.iso)}">${formatCountdown(item.iso).compact}</div>` : ""}
+            </div>
+            <button type="button" data-remove-watch="${escapeHtml(item.id)}" class="px-2.5 py-1 rounded-md text-xs btn-secondary shrink-0">Remove</button>
+          </div>`).join("")}</div>`;
+
+        document.querySelectorAll("[data-remove-watch]").forEach(b => {
+          b.addEventListener("click", () => {
+            state.watchlist.items = state.watchlist.items.filter(it => it.id !== b.dataset.removeWatch);
+            saveWatchlist();
+            renderCurrentViews();
+          });
+        });
+      }
+
+      document.getElementById("customEventForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const title = document.getElementById("customTitle").value.trim();
+        const dateVal = document.getElementById("customDate").value;
+        const cat = document.getElementById("customCategory").value;
+        if (!title || !dateVal) return;
+        const dt = new Date(dateVal);
+        state.watchlist.items.unshift({
+          id: `custom-${Date.now()}`,
+          type: cat,
+          title,
+          dateLabel: dt.toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+          iso: dt.toISOString()
+        });
+        saveWatchlist();
+        e.target.reset();
+        renderWatchlist();
+        showToast("Custom space event saved");
+      });
+
+      document.getElementById("clearWatchlistBtn").addEventListener("click", () => {
+        state.watchlist.items = [];
+        saveWatchlist();
+        renderCurrentViews();
+        showToast("Watchlist cleared");
+      });
+
+      document.getElementById("exportWatchlistBtn").addEventListener("click", async () => {
+        const text = state.watchlist.items.map(i => `• [${i.type}] ${i.title} — ${i.dateLabel}`).join("\n");
+        try {
+          await navigator.clipboard.writeText(text || "OrbitDeck Watchlist is empty.");
+          showToast("Schedule copied to clipboard");
+        } catch {
+          showToast("Copy unavailable in this frame");
+        }
+      });
+
+      // ---------- Modal ----------
+      function openModal({ meta, title, bodyHtml, url, watchItem }) {
+        document.getElementById("modalMeta").textContent = meta;
+        document.getElementById("modalTitle").textContent = title;
+        document.getElementById("modalBody").innerHTML = bodyHtml;
+        const saved = watchItem ? isSaved(watchItem.id) : false;
+        document.getElementById("modalFooter").innerHTML = `
+          <div class="flex items-center gap-2">
+            ${watchItem ? `<button id="modalWatchBtn" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium ${saved ? "btn-primary" : "btn-secondary"}">${saved ? "Saved in Watchlist ✓" : "Add to Watchlist"}</button>` : ""}
+          </div>
+          ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-[var(--link)] hover:underline">Open official source ↗</a>` : ""}`;
+        if (watchItem) {
+          document.getElementById("modalWatchBtn").addEventListener("click", () => {
+            toggleWatchItem(watchItem);
+            const nowSaved = isSaved(watchItem.id);
+            const btn = document.getElementById("modalWatchBtn");
+            btn.textContent = nowSaved ? "Saved in Watchlist ✓" : "Add to Watchlist";
+            btn.className = `px-3.5 py-2 rounded-lg text-xs font-medium ${nowSaved ? "btn-primary" : "btn-secondary"}`;
+          });
+        }
+        document.getElementById("detailModal").classList.remove("hidden");
+      }
+      function closeModal() { document.getElementById("detailModal").classList.add("hidden"); }
+      document.getElementById("closeModalBtn").addEventListener("click", closeModal);
+      document.getElementById("detailModal").addEventListener("click", e => { if (e.target.id === "detailModal") closeModal(); });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+      function bindDynamicCardClicks() {
+        document.querySelectorAll("[data-open-launch]").forEach(el => {
+          el.onclick = () => {
+            const l = LAUNCHES.find(x => x.id === el.dataset.openLaunch);
+            if (!l) return;
+            openModal({
+              meta: `${l.provider} · ${l.status}`,
+              title: l.name,
+              bodyHtml: `
+                <p class="text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(l.details)}</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]"><span class="text-[var(--muted-foreground)] block">Vehicle</span><strong>${escapeHtml(l.vehicle)}</strong></div>
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]"><span class="text-[var(--muted-foreground)] block">Target Orbit</span><strong>${escapeHtml(l.orbit)}</strong></div>
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]"><span class="text-[var(--muted-foreground)] block">Window</span><strong>${escapeHtml(l.dateLabel)}</strong></div>
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]"><span class="text-[var(--muted-foreground)] block">Pad</span><strong>${escapeHtml(l.pad)}</strong></div>
+                </div>
+                <div>
+                  <div class="text-xs font-semibold mb-2">Mission Profile Milestones</div>
+                  <ol class="space-y-1.5 text-xs text-[var(--muted-foreground)] list-decimal list-inside">
+                    ${l.milestones.map(m => `<li>${escapeHtml(m)}</li>`).join("")}
+                  </ol>
+                </div>`,
+              url: l.url,
+              watchItem: { id: l.id, type: "Launch", title: l.name, dateLabel: l.dateLabel, iso: l.netIso }
+            });
+          };
+        });
+        document.querySelectorAll("[data-toggle-launch]").forEach(btn => {
+          btn.onclick = () => {
+            const l = LAUNCHES.find(x => x.id === btn.dataset.toggleLaunch);
+            toggleWatchItem({ id: l.id, type: "Launch", title: l.name, dateLabel: l.dateLabel, iso: l.netIso });
+          };
+        });
+        document.querySelectorAll("[data-open-news]").forEach(el => {
+          el.onclick = () => {
+            const list = state.liveNewsOverride || NEWS;
+            const n = list.find(x => x.id === el.dataset.openNews);
+            if (!n) return;
+            openModal({
+              meta: `${n.category} · ${n.source} · ${n.date}`,
+              title: n.title,
+              bodyHtml: `
+                <p class="text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(n.excerpt)}</p>
+                ${n.takeaways ? `<div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                  <div class="text-xs font-semibold">Key Takeaways</div>
+                  <ul class="space-y-1 text-xs text-[var(--muted-foreground)] list-disc list-inside">${n.takeaways.map(t => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
+                </div>` : ""}`,
+              url: n.url,
+              watchItem: { id: n.id, type: "News", title: n.title, dateLabel: `${n.source} · ${n.date}`, iso: null }
+            });
+          };
+        });
+        document.querySelectorAll("[data-toggle-news]").forEach(btn => {
+          btn.onclick = () => {
+            const list = state.liveNewsOverride || NEWS;
+            const n = list.find(x => x.id === btn.dataset.toggleNews);
+            toggleWatchItem({ id: n.id, type: "News", title: n.title, dateLabel: `${n.source} · ${n.date}`, iso: null });
+          };
+        });
+        document.querySelectorAll("[data-toggle-sky]").forEach(btn => {
+          btn.onclick = () => {
+            const ev = SKY_EVENTS.find(x => x.id === btn.dataset.toggleSky);
+            toggleWatchItem({ id: ev.id, type: ev.type, title: ev.name, dateLabel: ev.date, iso: ev.iso });
+          };
+        });
+      }
+
+      // ---------- Global Search ----------
+      function runSearch(q) {
+        const query = q.trim().toLowerCase();
+        state.searchQuery = query;
+        const banner = document.getElementById("searchBanner");
+        const panel = document.getElementById("searchResultsPanel");
+        if (!query) {
+          banner.classList.add("hidden");
+          panel.classList.add("hidden");
+          document.getElementById(`tab-${state.activeTab}`).classList.remove("hidden");
+          return;
+        }
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        banner.classList.remove("hidden");
+        panel.classList.remove("hidden");
+        document.getElementById("searchQueryEcho").textContent = `"${q.trim()}"`;
+
+        const newsList = state.liveNewsOverride || NEWS;
+        const hitLaunches = LAUNCHES.filter(l => `${l.name} ${l.provider} ${l.vehicle} ${l.pad} ${l.summary}`.toLowerCase().includes(query));
+        const hitNews = newsList.filter(n => `${n.title} ${n.category} ${n.source} ${n.excerpt}`.toLowerCase().includes(query));
+        const hitCrew = [...ISS_CREW, ...TIANGONG_CREW].filter(c => `${c.name} ${c.agency} ${c.role} ${c.note}`.toLowerCase().includes(query));
+        const hitSpace = [...DEEP_SPACE, ...SKY_EVENTS, ...NEOS].filter(x => JSON.stringify(x).toLowerCase().includes(query));
+
+        const sections = [];
+        if (hitLaunches.length) {
+          sections.push(`<div class="surface-card rounded-2xl p-5 space-y-3"><h2 class="text-sm font-semibold">Launches (${hitLaunches.length})</h2>
+            <div class="divide-y divide-[var(--border)]">${hitLaunches.map(l => `<div class="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:text-[var(--link)]" data-open-launch="${escapeHtml(l.id)}">
+              <div><div class="text-sm font-medium">${escapeHtml(l.name)}</div><div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(l.provider)} · ${escapeHtml(l.dateLabel)}</div></div>
+              <span class="text-xs font-mono tabular-nums">${formatCountdown(l.netIso).compact}</span>
+            </div>`).join("")}</div></div>`);
+        }
+        if (hitNews.length) {
+          sections.push(`<div class="surface-card rounded-2xl p-5 space-y-3"><h2 class="text-sm font-semibold">News (${hitNews.length})</h2>
+            <div class="divide-y divide-[var(--border)]">${hitNews.map(n => `<div class="py-2.5 cursor-pointer hover:text-[var(--link)]" data-open-news="${escapeHtml(n.id)}">
+              <div class="text-sm font-medium">${escapeHtml(n.title)}</div><div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(n.source)} · ${escapeHtml(n.date)}</div>
+            </div>`).join("")}</div></div>`);
+        }
+        if (hitCrew.length) {
+          sections.push(`<div class="surface-card rounded-2xl p-5 space-y-3"><h2 class="text-sm font-semibold">Crew (${hitCrew.length})</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${hitCrew.map(c => `<div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-sm font-medium">${escapeHtml(c.name)}</div><div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(c.agency)} · ${escapeHtml(c.role)}</div>
+            </div>`).join("")}</div></div>`);
+        }
+        if (hitSpace.length) {
+          sections.push(`<div class="surface-card rounded-2xl p-5 space-y-3"><h2 class="text-sm font-semibold">Deep Space, Skies &amp; Asteroids (${hitSpace.length})</h2>
+            <div class="space-y-2">${hitSpace.map(x => `<div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-sm font-medium">${escapeHtml(x.name)}</div><div class="text-xs text-[var(--muted-foreground)]">${escapeHtml(x.summary || x.detail || x.km || "")}</div>
+            </div>`).join("")}</div></div>`);
+        }
+
+        panel.innerHTML = sections.length ? sections.join("") : `<div class="surface-card rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">No results matched "${escapeHtml(q.trim())}". Try "Starship", "Artemis", "ISS", "Quadrantids", or "2023 FP1".</div>`;
+        bindDynamicCardClicks();
+      }
+      function clearSearchIfActive() {
+        if (state.searchQuery) {
+          document.getElementById("globalSearch").value = "";
+          document.getElementById("mobileSearchInput").value = "";
+          runSearch("");
+        }
+      }
+      document.getElementById("globalSearch").addEventListener("input", e => runSearch(e.target.value));
+      document.getElementById("mobileSearchInput").addEventListener("input", e => runSearch(e.target.value));
+      document.getElementById("clearSearchBtn").addEventListener("click", clearSearchIfActive);
+      document.getElementById("mobileSearchToggle").addEventListener("click", () => {
+        document.getElementById("mobileSearchBar").classList.toggle("hidden");
+      });
+
+      // ---------- Optional Live API Sync (gracefully falls back if sandbox CSP blocks fetch) ----------
+      async function attemptLiveSync() {
+        const statusEl = document.getElementById("syncStatusText");
+        const mobileEl = document.getElementById("syncStatusMobile");
+        statusEl.textContent = "Syncing…";
+        mobileEl.textContent = "Syncing…";
+        let updatedCount = 0;
+
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 3500);
+          const issRes = await fetch("https://api.wheretheiss.at/v1/satellites/25544", { signal: ctrl.signal });
+          clearTimeout(t);
+          if (issRes.ok) {
+            state.liveIssOverride = await issRes.json();
+            updatedCount++;
+          }
+        } catch {}
+
+        try {
+          const ctrl2 = new AbortController();
+          const t2 = setTimeout(() => ctrl2.abort(), 3500);
+          const newsRes = await fetch("https://api.spaceflightnewsapi.net/v4/articles/?limit=10", { signal: ctrl2.signal });
+          clearTimeout(t2);
+          if (newsRes.ok) {
+            const data = await newsRes.json();
+            if (Array.isArray(data.results) && data.results.length) {
+              state.liveNewsOverride = data.results.map(a => ({
+                id: `snapi-${a.id}`,
+                title: a.title,
+                category: "Live Wire",
+                source: a.news_site || "Spaceflight News",
+                date: new Date(a.published_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }),
+                readTime: "Web",
+                url: a.url,
+                excerpt: a.summary || "",
+                takeaways: ["Fetched live from Spaceflight News API v4."]
+              }));
+              updatedCount++;
+              renderNewsFilters();
+              renderNews();
+              renderOverviewLists();
+            }
+          }
+        } catch {}
+
+        if (updatedCount > 0) {
+          const label = `Live Synced (${updatedCount}/2 feeds)`;
+          statusEl.textContent = label;
+          mobileEl.textContent = label;
+          showToast(`Synced ${updatedCount} live space feed(s)`);
+        } else {
+          const label = "Snapshot · Dec 24, 2026";
+          statusEl.textContent = label;
+          mobileEl.textContent = label;
+          showToast("Offline/sandbox frame — using verified Dec 2026 snapshot");
+        }
+        drawOrbitCanvas(state.activeTab === "orbits" ? "mainOrbitCanvas" : "miniOrbitCanvas", state.activeTab === "orbits" ? 390 : 240, state.activeTab === "orbits");
+      }
+      document.getElementById("liveSyncBtn").addEventListener("click", attemptLiveSync);
+      document.getElementById("mobileSyncBtn").addEventListener("click", attemptLiveSync);
+
+      // ---------- Live Tick Loop ----------
+      function tick() {
+        const now = new Date();
+        const utcStr = now.toISOString().slice(11, 19);
+        document.getElementById("utcClock").textContent = utcStr;
+        document.getElementById("utcClockMobile").textContent = utcStr;
+        tickHeroCountdown();
+        document.querySelectorAll("[data-cd]").forEach(el => {
+          el.textContent = formatCountdown(el.dataset.cd).compact;
+        });
+      }
+
+      function redrawAllVisuals() {
+        renderFleetDonut();
+        renderMoonSection();
+        drawKpChart();
+        drawNeoRadar();
+        if (state.activeTab === "overview") drawOrbitCanvas("miniOrbitCanvas", 240, false);
+        if (state.activeTab === "orbits") drawOrbitCanvas("mainOrbitCanvas", 390, true);
+      }
+
+      function renderCurrentViews() {
+        renderHero();
+        renderOverviewLists();
+        renderLaunches();
+        renderNews();
+        renderDeepSpace();
+        renderNeos();
+        renderWatchlist();
+      }
+
+      // ---------- Init ----------
+      updateWatchlistBadge();
+      renderLaunchFilters();
+      renderNewsFilters();
+      renderCrews();
+      renderCurrentViews();
+      redrawAllVisuals();
+      tick();
+
+      setInterval(tick, 1000);
+      setInterval(() => {
+        if (state.activeTab === "overview") drawOrbitCanvas("miniOrbitCanvas", 240, false);
+        if (state.activeTab === "orbits") drawOrbitCanvas("mainOrbitCanvas", 390, true);
+      }, 3000);
+
+      window.addEventListener("themechange", redrawAllVisuals);
+      window.addEventListener("resize", () => {
+        if (state.activeTab === "overview") drawOrbitCanvas("miniOrbitCanvas", 240, false);
+        if (state.activeTab === "orbits") drawOrbitCanvas("mainOrbitCanvas", 390, true);
+        if (state.activeTab === "weather") drawNeoRadar();
+      });
+    })();
+  </script>
+</body>
+</html>
